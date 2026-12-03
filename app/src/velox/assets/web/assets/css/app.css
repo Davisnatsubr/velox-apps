@@ -764,8 +764,6 @@ html.inapp *::-webkit-scrollbar{display:none;width:0;height:0}
 html.tvapp .shero .cover{width:290px;max-height:435px}
 html.tvapp .shero{gap:32px}
 /* celular deitado no app: menu, teclados e botões maiores para o dedo (sem tocar em duas teclas) */
-html.phoneland .nav button{font-size:19px;padding:12px 18px;gap:8px}
-html.phoneland .nav svg{width:18px;height:18px}
 html.phoneland .split:has(.skb){grid-template-columns:540px 1fr}
 html.phoneland .keys{gap:10px 10px}
 html.phoneland .key{height:60px;font-size:26px}
@@ -794,3 +792,8 @@ html.phoneland .sitem{font-size:19px}
 /* atalhos parados (app e celular): sem brilho/zoom ao focar */
 html.sc-still .sctile::after{display:none}
 html.sc-still .sctile,html.sc-still .sctile:hover,html.sc-still .sctile:focus-visible{transform:none;transition:none}
+/* menu do topo no estilo do Spark: pílula escura com borda clara, texto em negrito e ícones mais cheios */
+.nav{gap:2px;background:#15171c;border:1px solid #3a3d48;border-radius:28px;padding:4px 12px;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.nav button{gap:7px;padding:9px 15px;font-weight:700;font-size:15px;letter-spacing:.1px;color:#f1f2f5}
+.nav svg{width:15px;height:15px;stroke-width:2.6}
+.nav button:hover,.nav button:focus-visible{background:#2a2d36}
