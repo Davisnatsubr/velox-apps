@@ -36,6 +36,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import org.json.JSONObject
+import androidx.webkit.WebViewAssetLoader
 import java.io.ByteArrayInputStream
 import java.net.HttpURLConnection
 import java.net.URL
@@ -57,6 +58,15 @@ class MainActivity : ComponentActivity() {
     private var pageFailed = false
     private val updater by lazy { Updater(this) { js -> runOnUiThread { web.evaluateJavascript(js, null) } } }
     private val siteHost: String by lazy { Uri.parse(BuildConfig.SITE_URL).host ?: "" }
+
+    /* Interface própria do app (como o Spark): fica em assets/web e abre de https://appassets.androidplatform.net.
+       Os dados vêm do servidor (SITE_URL) pela API; mudar o site não muda o visual do app.
+       Se o app não tiver a interface guardada (ex.: Pulso), abre o site como antes. */
+    private val localUi: Boolean by lazy { try { assets.open("web/index.html").close(); true } catch (e: Exception) { false } }
+    private val assetLoader by lazy {
+        WebViewAssetLoader.Builder().addPathHandler("/web/", WebViewAssetLoader.AssetsPathHandler(this)).build()
+    }
+    private val localHost = WebViewAssetLoader.DEFAULT_DOMAIN
 
     private val isTv: Boolean by lazy {
         val ui = getSystemService(UI_MODE_SERVICE) as UiModeManager
@@ -113,7 +123,7 @@ class MainActivity : ComponentActivity() {
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val u = request.url
-                if (u.host == siteHost || u.scheme == "about" || u.scheme == "javascript") return false
+                if (u.host == siteHost || u.host == localHost || u.scheme == "about" || u.scheme == "javascript") return false
                 // links de fora (WhatsApp, Instagram...) abrem no app certo
                 return try { startActivity(Intent(Intent.ACTION_VIEW, u)); true } catch (e: Exception) { true }
             }
@@ -131,7 +141,8 @@ class MainActivity : ComponentActivity() {
                para o navegador ler. O app busca esses arquivos ele mesmo e devolve já com a permissão. */
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val u = request.url
-                if (u.host == siteHost || (u.scheme != "http" && u.scheme != "https")) return null
+                if (u.host == localHost) return assetLoader.shouldInterceptRequest(u) // a interface guardada no app
+                if (u.host == siteHost || (u.scheme != "http" && u.scheme != "https")) return null // a API responde ela mesma
                 if (request.isForMainFrame) return null
                 val origin = request.requestHeaders.entries.firstOrNull { it.key.equals("Origin", true) }?.value
                 if (request.method.equals("OPTIONS", true)) return corsPreflight(origin)
@@ -328,7 +339,10 @@ class MainActivity : ComponentActivity() {
 
     /** Tamanho da área do site em "pixels de site" (dp). */
     /** Abre o site pedindo sempre a versão nova da página (o visual atualiza sem reinstalar o app). */
-    private fun loadSite() = web.loadUrl(BuildConfig.SITE_URL, mapOf("Cache-Control" to "no-cache", "Pragma" to "no-cache"))
+    private fun loadSite() {
+        if (localUi) web.loadUrl("https://$localHost/web/index.html")
+        else web.loadUrl(BuildConfig.SITE_URL, mapOf("Cache-Control" to "no-cache", "Pragma" to "no-cache"))
+    }
 
     private fun cssSize(): String {
         val d = resources.displayMetrics.density
@@ -378,6 +392,10 @@ class MainActivity : ComponentActivity() {
 
         @JavascriptInterface
         fun isTv(): Boolean = this@MainActivity.isTv
+
+        /** Endereço do servidor (API) quando a interface roda de dentro do app; vazio quando é o próprio site. */
+        @JavascriptInterface
+        fun apiBase(): String = if (localUi) BuildConfig.SITE_URL else ""
 
         @JavascriptInterface
         fun viewSize(): String = if (web.width > 0) cssSize() else {

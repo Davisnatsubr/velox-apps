@@ -1,0 +1,1 @@
+Cópias locais das bibliotecas de vídeo (baixadas pelo install-vps.sh). Pode ficar vazia na hospedagem: o app usa a CDN.

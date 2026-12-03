@@ -1,0 +1,5 @@
+Velox Play 1.0.19
+- Interface própria dentro do app: abre mais rápido e não muda quando o site muda.
+- Lista vencida ou usuário não localizado: aviso com Fechar app, Recarregar e Sair.
+- Mesma proporção em qualquer celular e tablet.
+Este app é apenas um reprodutor (player): não fornece nem vende conteúdo.
