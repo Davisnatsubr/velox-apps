@@ -1,0 +1,574 @@
+/* Player híbrido: HLS (hls.js + P2P via p2p-media-loader), MPEG-TS (mpegts.js) e arquivos (MP4/MKV). */
+import { I } from './icons.js?v=2.0.9';
+
+let HlsLib = null, P2PLib, tsPromise = null;
+async function loadHls() {
+  if (!HlsLib) {
+    try { HlsLib = (await import('hls.js')).default; }
+    catch { throw new Error('Não foi possível carregar o player HLS. Verifique a internet ou se cdn.jsdelivr.net está bloqueado.'); }
+  }
+  return HlsLib;
+}
+async function loadP2P() {
+  if (P2PLib !== undefined) return P2PLib;
+  try { P2PLib = (await import('p2p-media-loader-hlsjs')).HlsJsP2PEngine || null; }
+  catch (e) { console.warn('[P2P] indisponível, seguindo só com HTTP', e); P2PLib = null; }
+  return P2PLib;
+}
+function loadMpegts() {
+  if (window.mpegts) return Promise.resolve(window.mpegts);
+  // na VPS o instalador baixa uma cópia local (assets/vendor); se não existir, usa a CDN
+  const srcs = ['assets/vendor/mpegts.js', 'https://cdn.jsdelivr.net/npm/mpegts.js@1.8.0/dist/mpegts.js'];
+  if (!tsPromise) tsPromise = new Promise((res, rej) => {
+    const next = (i) => {
+      if (i >= srcs.length) { tsPromise = null; return rej(new Error('Falha ao carregar o player TS')); }
+      const sc = document.createElement('script');
+      sc.src = srcs[i];
+      sc.onload = () => (window.mpegts ? res(window.mpegts) : next(i + 1));
+      sc.onerror = () => { sc.remove(); next(i + 1); };
+      document.head.appendChild(sc);
+    };
+    next(0);
+  });
+  return tsPromise;
+}
+
+/** Baixa as bibliotecas do player antes do 1º play (o canal abre mais rápido). */
+export const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+export function preloadEngines(p2p) { loadHls().catch(() => {}); if (p2p) loadP2P(); }
+
+const LOADER = '<div class="pload"><div class="dots5"><i></i><i></i><i></i><i></i><i></i></div></div>';
+const ASPECTS = [['contain', 'Original'], ['fill', 'Esticar'], ['cover', 'Preencher (corta bordas)'], ['zoom', 'Zoom 120%'], ['r169', 'Forçar 16:9'], ['r43', 'Forçar 4:3']];
+
+const fmt = (s) => {
+  if (!isFinite(s) || s < 0) s = 0;
+  s = Math.floor(s);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(x).padStart(2, '0')}`;
+};
+const escH = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// Esc / voltar fecha a tela cheia dentro da página antes de qualquer outra coisa
+document.addEventListener('keydown', (e) => {
+  if (!['Escape', 'GoBack', 'BrowserBack', 'Backspace'].includes(e.key)) return;
+  const h = document.querySelector('.mini.pseudofs');
+  if (h && h.__player) { e.preventDefault(); e.stopImmediatePropagation(); h.__player.pseudoFs(false); }
+}, true);
+
+export class Player {
+  constructor(host, o = {}) {
+    this.host = host; this.o = o; this.mini = !!o.mini; this.live = !!o.live;
+    host.classList.add(this.mini ? 'mini' : 'fullp');
+    host.__player = this;
+    this.hls = null; this.ts = null; this.retries = 0; this.stats = { http: 0, p2p: 0, peers: new Set() };
+    host.innerHTML = this.mini ? this.miniHTML() : this.fullHTML();
+    this.v = host.querySelector('video');
+    try { const vol = localStorage.getItem('wp_vol'); if (vol !== null) this.v.volume = +vol; this.v.muted = localStorage.getItem('wp_muted') === '1'; } catch {}
+    let asp = 'contain'; try { asp = localStorage.getItem('wp_aspect') || 'contain'; } catch {}
+    this.setAspect(asp);
+    this.bind();
+  }
+
+  /** Raio "Ao vivo (sem delay)": recarrega o canal e entra direto no ponto mais recente da transmissão. */
+  goLive() {
+    if (!this.src) return;
+    this.$$('[data-a="edge"]').forEach((b) => { b.classList.remove('spin'); void b.offsetWidth; b.classList.add('spin'); });
+    this.load({ ...this.src, startAt: 0 });
+  }
+
+  setAspect(a) {
+    this.aspect = a;
+    const v = this.v;
+    v.style.objectFit = a === 'fill' || a === 'r169' || a === 'r43' ? 'fill' : a === 'cover' ? 'cover' : 'contain';
+    v.style.transform = a === 'zoom' ? 'scale(1.2)' : '';
+    v.style.aspectRatio = a === 'r169' ? '16/9' : a === 'r43' ? '4/3' : '';
+    v.style.width = a === 'r169' || a === 'r43' ? 'auto' : '';
+    v.style.maxWidth = '100%';
+    v.style.margin = a === 'r169' || a === 'r43' ? '0 auto' : '';
+    v.style.display = 'block';
+    try { localStorage.setItem('wp_aspect', a); } catch {}
+  }
+
+  /** Mostra a tela rápida de carregamento enquanto o link do vídeo é buscado. */
+  loading(title) {
+    const ld = this.$('.pload'); if (ld) ld.classList.remove('hidden');
+    this.$$('.perr').forEach((e) => e.remove());
+    const t = this.$('.ttl'); if (t && title) t.textContent = title;
+  }
+
+  fullHTML() {
+    if (this.live) return this.liveFullHTML();
+    return `<div class="pv"><video playsinline poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video></div>
+    ${LOADER}
+    <div class="ptop"><button class="ib f" data-a="close" aria-label="Fechar">${I.back}</button><span class="esc">Pressione Esc para fechar</span>
+      <span class="ttl">${escH(this.o.title)}</span>
+      <div class="rt"><button class="ib f" data-a="subs" aria-label="Legendas">${I.cc}</button><button class="ib f" data-a="audio" aria-label="Áudio">${I.audio}</button>
+        <button class="ib f" data-a="quality" aria-label="Qualidade">${I.hd}</button>
+        <button class="ib f round" data-a="aspect" aria-label="Formato da tela" title="Formato: original, esticar, zoom">${I.aspect}</button></div></div>
+    <div class="pbot">
+      ${this.live ? `<button class="ib f" data-a="play" aria-label="Pausar">${I.pause}</button><span class="livepill"><i></i>AO VIVO</span><button class="ib edge f" data-a="edge" title="Ao vivo (sem delay)" aria-label="Ao vivo (sem delay)">${I.bolt}</button><span style="flex:1"></span>`
+        : `<button class="ib f" data-a="rew" aria-label="Voltar 10s">${I.rew}</button><button class="ib f" data-a="play" aria-label="Pausar">${I.pause}</button>
+           <button class="ib f" data-a="fwd" aria-label="Avançar 10s">${I.fwd}</button>${this.o.sub ? `<span class="psub">${escH(this.o.sub)}</span>` : ''}<span class="tm" data-t="cur">00:00:00</span>
+           <div class="seek" data-seek><div class="tr"><div class="bf"></div><div class="pl"></div><div class="kn"></div></div></div><span class="tm" data-t="rem">-00:00:00</span>`}
+      ${this.o.episodes ? `<button class="ib f" data-a="eps" aria-label="Episódios">${I.eps}</button>` : ''}
+      <button class="ib f" data-a="mute" aria-label="Som">${I.vol}</button><input class="vol f" type="range" min="0" max="1" step="0.05" aria-label="Volume"><button class="ib f" data-a="fs" aria-label="Tela cheia">${I.fs}</button></div>
+    <div class="p2pbadge hidden"></div>`;
+  }
+
+  /** Ao vivo em tela cheia: só a barra de baixo (sem barra flutuante em cima). */
+  liveFullHTML() {
+    return `<div class="pv"><video playsinline poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video></div>${LOADER}
+    <div class="lbar">
+      <button class="ib f" data-a="close" aria-label="Voltar">${I.back}</button>
+      <button class="ib f" data-a="play" aria-label="Pausar">${I.pause}</button>
+      <span class="livepill"><i></i>AO VIVO</span>
+      <button class="ib edge f" data-a="edge" title="Ao vivo (sem delay)" aria-label="Ao vivo (sem delay)">${I.bolt}</button>
+      <span class="ttl">${escH(this.o.title)}</span>
+      <button class="qual f" data-a="quality">Auto</button>
+      <button class="ib f" data-a="opts" aria-label="Opções">${I.sliders}</button>
+      <button class="ib f" data-a="mute" aria-label="Som">${I.vol}</button>
+      <input class="vol f" type="range" min="0" max="1" step="0.05" aria-label="Volume">
+      <button class="ib f" data-a="fs" aria-label="Tela cheia">${I.fs}</button>
+    </div>
+    <div class="kbps"></div><div class="p2pbadge hidden"></div>`;
+  }
+
+  miniHTML() {
+    return `<video playsinline poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video>${LOADER}
+    <div class="p2pbadge hidden"></div>
+    <div class="ctrl"><span class="livepill"><i></i>AO VIVO</span><button class="ib f" data-a="mute" aria-label="Som">${I.vol}</button>
+      <input class="vol f" type="range" min="0" max="1" step="0.05" aria-label="Volume">
+      <button class="ib edge f" data-a="edge" title="Ao vivo (sem delay)" aria-label="Ao vivo (sem delay)">${I.bolt}</button><span class="mttl"></span><span style="flex:1"></span>
+      <button class="qual f" data-a="quality">Auto</button><button class="ib f" data-a="opts" aria-label="Opções">${I.sliders}</button><button class="ib f" data-a="full" aria-label="Tela cheia">${I.fs}</button></div>
+    <div class="kbps"></div>`;
+  }
+
+  $(s) { return this.host.querySelector(s); }
+  $$(s) { return [...this.host.querySelectorAll(s)]; }
+
+  bind() {
+    const v = this.v;
+    this.host.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-a]');
+      if (b) { e.stopPropagation(); return this.action(b.dataset.a, b); }
+      const mi = e.target.closest('[data-mi]');
+      if (mi) return this.menuPick(mi);
+      if (e.target === v || e.target.closest('.pv')) { if (this.menu) return this.closeMenu(); if (!this.mini) this.toggle(); else if (this.host.classList.contains('isfs')) this.wake(); else this.fullscreen(); }
+    });
+    v.addEventListener('dblclick', () => this.fullscreen());
+    const ld = this.$('.pload');
+    v.addEventListener('waiting', () => ld.classList.remove('hidden'));
+    v.addEventListener('playing', () => { ld.classList.add('hidden'); this.retries = 0; });
+    v.addEventListener('canplay', () => ld.classList.add('hidden'));
+    v.addEventListener('play', () => this.setIcon('play', I.pause));
+    v.addEventListener('pause', () => { this.setIcon('play', I.play); this.wake(); });
+    v.addEventListener('volumechange', () => {
+      this.setIcon('mute', v.muted || v.volume === 0 ? I.mute : I.vol);
+      const r = this.$('.vol'); if (r) r.value = v.muted ? 0 : v.volume;
+      if (!this.o.preview) try { localStorage.setItem('wp_vol', v.volume); localStorage.setItem('wp_muted', v.muted ? '1' : '0'); } catch {}
+    });
+    v.dispatchEvent(new Event('volumechange'));
+    v.addEventListener('timeupdate', () => this.tick());
+    v.addEventListener('progress', () => this.tick());
+    v.addEventListener('ended', () => { if (this.o.next) this.o.next(); });
+    v.addEventListener('error', () => {
+      if (this.hls || this.ts || !v.error) return;
+      if (this.src && this.src.remux && !this.remuxing && (v.error.code === 3 || v.error.code === 4)) return this.startRemux(this.src.startAt || 0);
+      this.tryAlternatives();
+    });
+    // MKV com áudio AC3/DTS: o Chrome toca o vídeo mudo, sem erro. Detecta e converte.
+    v.addEventListener('playing', () => {
+      clearTimeout(this.audT);
+      if (!this.src || !this.src.remux || this.remuxing || !/mkv|avi/i.test(this.src.ext || '')) return;
+      this.audT = setTimeout(() => { if ('webkitAudioDecodedByteCount' in v && v.webkitAudioDecodedByteCount === 0 && !v.paused) this.startRemux(v.currentTime); }, 4000);
+    });
+
+    const vr = this.$('.vol');
+    if (vr) vr.addEventListener('input', () => { v.volume = +vr.value; v.muted = +vr.value === 0; });
+
+    const sk = this.$('[data-seek]');
+    if (sk) {
+      const at = (e) => { const r = sk.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); };
+      let drag = false;
+      const dur = () => (this.remuxing ? this.src.duration : v.duration) || 0;
+      sk.addEventListener('pointerdown', (e) => { drag = true; sk.setPointerCapture(e.pointerId); this.seekTo(at(e) * dur()); });
+      sk.addEventListener('pointermove', (e) => { if (drag) this.seekTo(at(e) * dur()); });
+      sk.addEventListener('pointerup', () => { drag = false; });
+    }
+
+    this.onMove = () => this.wake();
+    this.host.addEventListener('mousemove', this.onMove);
+    this.host.addEventListener('touchstart', this.onMove, { passive: true });
+    this.onFs = () => {
+      const on = !!document.fullscreenElement;
+      this.$$('[data-a="fs"],[data-a="full"]').forEach((b) => (b.innerHTML = on && (b.dataset.a === 'fs' || document.fullscreenElement === this.host) ? I.fsx : I.fs));
+      this.host.classList.toggle('isfs', on && document.fullscreenElement === this.host);
+      this.closeMenu(); this.wake();
+    };
+    document.addEventListener('fullscreenchange', this.onFs);
+    this.wake();
+  }
+
+  setIcon(a, svg) { this.$$(`[data-a="${a}"]`).forEach((b) => (b.innerHTML = svg)); }
+
+  wake() {
+    this.host.classList.remove('idle');
+    clearTimeout(this.idleT);
+    this.idleT = setTimeout(() => { if (!this.v.paused && !this.menu) this.host.classList.add('idle'); }, this.mini ? 2500 : 3500);
+  }
+
+  tick() {
+    const v = this.v;
+    const d = this.remuxing ? (this.src.duration || NaN) : v.duration;
+    if (this.live || !isFinite(d) || !d) return;
+    const t = (this.remuxing ? this.offset : 0) + v.currentTime;
+    const cur = this.$('[data-t="cur"]'), rem = this.$('[data-t="rem"]');
+    if (cur) cur.textContent = fmt(t);
+    if (rem) rem.textContent = '-' + fmt(d - t);
+    const p = (t / d) * 100;
+    const pl = this.$('.seek .pl'), kn = this.$('.seek .kn'), bf = this.$('.seek .bf');
+    if (pl) pl.style.width = p + '%';
+    if (kn) kn.style.left = p + '%';
+    if (bf && v.buffered.length) bf.style.width = (((this.remuxing ? this.offset : 0) + v.buffered.end(v.buffered.length - 1)) / d) * 100 + '%';
+    if (this.o.onProgress) this.o.onProgress(t, d);
+    if (this.o.next && d - t < 25 && d > 120 && !this.$('.nextep')) {
+      this.host.insertAdjacentHTML('beforeend', `<button class="nextep f" data-a="next">Próximo episódio ›</button>`);
+    }
+  }
+
+  seekTo(t) {
+    if (!isFinite(t)) return;
+    if (this.remuxing) { clearTimeout(this.rsT); this.rsT = setTimeout(() => this.startRemux(Math.max(0, Math.min(t, (this.src.duration || t + 1) - 5))), 350); this.offset = t - this.v.currentTime; this.tick(); return; }
+    this.v.currentTime = Math.max(0, t); this.tick();
+  }
+  curTime() { return (this.remuxing ? this.offset : 0) + this.v.currentTime; }
+
+  /** Filme que o navegador não toca: pede ao servidor a versão convertida (ffmpeg), a partir do segundo `ss`. */
+  startRemux(ss) {
+    this.remuxing = true;
+    this.offset = Math.floor(ss);
+    this.$$('.perr').forEach((e) => e.remove());
+    this.$('.pload').classList.remove('hidden');
+    this.v.src = this.src.remux + '&ss=' + this.offset;
+    this.autoplay();
+  }
+  toggle() { if (this.v.paused) this.v.play().catch(() => {}); else this.v.pause(); }
+  fullscreen() {
+    // o mesmo vídeo cresce para a tela toda, sem recarregar (navegador, app Android e iPhone)
+    if (this.host.classList.contains('pseudofs')) { this.pseudoFs(false); return; }
+    if (document.fullscreenElement || document.webkitFullscreenElement) { (document.exitFullscreen || document.webkitExitFullscreen).call(document).catch?.(() => {}); return; }
+    const el = this.mini ? this.host : document.documentElement;
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    // iPhone não deixa um bloco da página ir para tela cheia: usa a "tela cheia" da própria página
+    if (!req || /iPhone|iPod/.test(navigator.userAgent)) { this.pseudoFs(true); return; }
+    const r = req.call(el); if (r && r.catch) r.catch(() => this.pseudoFs(true));
+  }
+
+  /** Tela cheia dentro da página (sem a API do navegador): o player cobre tudo e ganha um botão de sair. */
+  pseudoFs(on) {
+    // quem está "por fora" do player (painel fixo, lista grudada no topo) não pode prender o player embaixo do cabeçalho
+    document.querySelectorAll('.pfs-anc').forEach((e) => e.classList.remove('pfs-anc'));
+    if (on) for (let e = this.host.parentElement; e && e !== document.body; e = e.parentElement) e.classList.add('pfs-anc');
+    this.host.classList.toggle('pseudofs', on);
+    this.host.classList.toggle('isfs', on);
+    document.documentElement.classList.toggle('pfs-open', on);
+    this.$$('.pfsx').forEach((b) => b.remove());
+    if (on) {
+      this.host.insertAdjacentHTML('beforeend', `<button class="pfsx f" data-a="full" aria-label="Sair da tela cheia">${I.x || '✕'}</button>`);
+      this.$('.pfsx').focus();
+    }
+    this.$$('[data-a="full"]:not(.pfsx),[data-a="fs"]').forEach((b) => (b.innerHTML = on ? I.fsx : I.fs));
+    this.closeMenu(); this.wake();
+  }
+
+
+  action(a, btn) {
+    this.wake();
+    switch (a) {
+      case 'close': return this.o.onClose && this.o.onClose();
+      case 'play': return this.toggle();
+      case 'rew': return this.seekTo(this.curTime() - 10);
+      case 'fwd': return this.seekTo(this.curTime() + 10);
+      case 'mute': this.v.muted = !this.v.muted; if (!this.v.muted && this.v.volume === 0) this.v.volume = 0.6; return;
+      case 'fs': return this.fullscreen();
+      case 'full': return this.fullscreen(); // mesmo vídeo em tela cheia, sem recarregar
+      case 'next': return this.o.next && this.o.next();
+      case 'closemenu': return this.closeMenu();
+      case 'retry': return this.src && this.load(this.src);
+      case 'edge': return this.goLive();
+      case 'subs': case 'audio': case 'quality': case 'aspect': case 'eps': case 'opts': return this.openMenu(a, btn);
+    }
+  }
+
+  /* ---------- menus de legenda / áudio / qualidade ---------- */
+  openMenu(kind, btn) {
+    if (this.menu && this.menu.dataset.kind === kind && btn) return this.closeMenu();
+    this.closeMenu();
+    const h = this.hls; let title = '', opts = [];
+    if (kind === 'quality') {
+      title = 'Qualidade';
+      if (h && h.levels.length) {
+        opts = [{ v: -1, t: 'Automático', on: h.autoLevelEnabled }]
+          .concat(h.levels.map((l, i) => ({ v: i, t: (l.height ? l.height + 'p' : 'Nível ' + (i + 1)) + (l.bitrate ? ` · ${Math.round(l.bitrate / 1000)} kbps` : ''), on: !h.autoLevelEnabled && h.currentLevel === i })).reverse());
+      }
+    } else if (kind === 'audio') {
+      title = 'Áudio';
+      if (h && h.audioTracks.length) opts = h.audioTracks.map((t, i) => ({ v: i, t: t.name || t.lang || 'Faixa ' + (i + 1), on: h.audioTrack === i }));
+      else if (this.v.audioTracks && this.v.audioTracks.length > 1) opts = [...this.v.audioTracks].map((t, i) => ({ v: i, t: t.label || t.language || 'Faixa ' + (i + 1), on: t.enabled }));
+    } else if (kind === 'opts') {
+      title = 'Opções';
+      const q = h && !h.autoLevelEnabled && h.levels[h.currentLevel] ? (h.levels[h.currentLevel].height + 'p') : 'Auto';
+      const asp = (ASPECTS.find((x) => x[0] === this.aspect) || ASPECTS[0])[1];
+      opts = [{ v: 'sub:quality', t: 'Qualidade', r: q, ic: I.hd }, { v: 'sub:audio', t: 'Áudio', ic: I.vol }, { v: 'sub:subs', t: 'Legendas', ic: I.cc },
+        { v: 'sub:aspect', t: 'Formato da tela', r: asp, ic: I.aspect }, { v: 'mute', t: 'Som', r: this.v.muted ? 'Desligado' : 'Ligado', ic: this.v.muted ? I.mute : I.vol }];
+    } else if (kind === 'aspect') {
+      title = 'Formato da tela';
+      opts = ASPECTS.map(([v, t]) => ({ v, t, on: this.aspect === v }));
+    } else if (kind === 'eps') {
+      title = 'Episódios';
+      opts = this.o.episodes.list.map((e) => ({ v: e.id, t: e.label, on: e.id === this.o.episodes.current }));
+    } else {
+      title = 'Legendas';
+      if (h && h.subtitleTracks.length) opts = [{ v: -1, t: 'Desligadas', on: h.subtitleTrack === -1 }].concat(h.subtitleTracks.map((t, i) => ({ v: i, t: t.name || t.lang || 'Legenda ' + (i + 1), on: h.subtitleTrack === i })));
+      else if (this.v.textTracks.length) opts = [{ v: -1, t: 'Desligadas', on: ![...this.v.textTracks].some((t) => t.mode === 'showing') }].concat([...this.v.textTracks].map((t, i) => ({ v: i, t: t.label || t.language || 'Legenda ' + (i + 1), on: t.mode === 'showing' })));
+    }
+    const m = document.createElement('div');
+    m.className = 'menu'; m.dataset.kind = kind;
+    m.innerHTML = kind === 'opts'
+      ? `<div class="mhead">${I.sliders}<b>Opções</b><button class="mx f" data-a="closemenu" aria-label="Fechar">${I.x}</button></div>` + opts.map((o) => `<button class="f orow" data-mi="${o.v}">${o.ic}<span>${escH(o.t)}</span><em>${escH(o.r || '')}</em><i>›</i></button>`).join('')
+      : `<h4>${title}</h4>` + (opts.length ? opts.map((o) => `<button class="f ${o.on ? 'on' : ''}" data-mi="${o.v}">${escH(o.t)}</button>`).join('') : `<div style="padding:8px 12px;color:#9097ab">Nenhuma opção neste conteúdo</div>`);
+    m.classList.toggle('opts', kind === 'opts');
+    if (this.mini || this.live) { m.style.top = 'auto'; m.style.bottom = this.mini && !document.fullscreenElement ? '60px' : '96px'; m.style.right = '12px'; }
+    else if (kind === 'eps') { m.style.top = 'auto'; m.style.bottom = '110px'; m.style.right = '110px'; }
+    this.host.appendChild(m); this.menu = m;
+    const first = m.querySelector('.on') || m.querySelector('button'); if (first) first.focus();
+  }
+  closeMenu() { if (this.menu) { this.menu.remove(); this.menu = null; } }
+  menuPick(b) {
+    const kind = this.menu.dataset.kind, raw = b.dataset.mi, val = +raw, h = this.hls;
+    if (kind === 'opts') {
+      if (raw.startsWith('sub:')) return this.openMenu(raw.slice(4));
+      if (raw === 'mute') { this.v.muted = !this.v.muted; return this.openMenu('opts'); }
+    }
+    if (kind === 'aspect') { this.setAspect(raw); return this.closeMenu(); }
+    if (kind === 'eps') { this.closeMenu(); if (raw !== this.o.episodes.current) this.o.episodes.pick(raw); return; }
+    if (kind === 'quality' && h) { h.currentLevel = val; this.$$('.qual').forEach((q) => (q.textContent = val < 0 ? 'Auto' : (h.levels[val].height ? h.levels[val].height + 'p' : 'Manual'))); }
+    if (kind === 'audio') { if (h) h.audioTrack = val; else [...this.v.audioTracks].forEach((t, i) => (t.enabled = i === val)); }
+    if (kind === 'subs') {
+      if (h && h.subtitleTracks.length) { h.subtitleDisplay = val >= 0; h.subtitleTrack = val; }
+      else [...this.v.textTracks].forEach((t, i) => (t.mode = i === val ? 'showing' : 'disabled'));
+    }
+    this.closeMenu();
+  }
+
+  /* ---------- carga / engines ---------- */
+  teardown() {
+    if (this.hls) { try { this.hls.destroy(); } catch {} this.hls = null; }
+    if (this.ts) { try { this.ts.destroy(); } catch {} this.ts = null; }
+    this.v.removeAttribute('src'); try { this.v.load(); } catch {}
+    this.$$('.perr,.nextep').forEach((e) => e.remove());
+    this.stats = { http: 0, p2p: 0, peers: new Set() };
+    this.badge();
+  }
+
+  async load(src) {
+    if (!src.keepAlts) this.altList = null;
+    // iPhone não tem MediaSource para MPEG-TS: vai de HLS (mesmo endereço com .m3u8)
+    if (IOS && src.kind === 'ts') {
+      const m = (u) => (u ? u.replace(/\.ts(\?|$)/, '.m3u8$1') : u);
+      src = { ...src, kind: 'hls', url: m(src.url), url2: m(src.url2) };
+    }
+    this.src = src;
+    this.remuxing = false; this.offset = 0;
+    this.teardown();
+    this.closeMenu();
+    const ttl = this.$('.ttl'); if (ttl && src.title) ttl.textContent = src.title;
+    const mt = this.$('.mttl'); if (mt && src.title) mt.textContent = src.title;
+    this.$('.pload').classList.remove('hidden');
+    const v = this.v, token = (this.token = {});
+    try {
+      if (src.kind === 'hls') await this.loadHls(src, token);
+      else if (src.kind === 'ts') await this.loadTs(src, token);
+      else if (src.remux && /^(avi|wmv|flv)$/i.test(src.ext || '')) { this.startRemux(src.startAt || 0); return; } // o navegador nunca toca AVI
+      else { v.src = src.url; if (src.startAt > 5) v.addEventListener('loadedmetadata', () => (v.currentTime = src.startAt), { once: true }); }
+    } catch (e) {
+      if (token !== this.token) return;
+      if (!this.live && src.alts) this.tryAlternatives(); else if (!this.tryUrl2()) this.fail(e.message || 'Não foi possível reproduzir.');
+      return;
+    }
+    if (token !== this.token) return;
+    this.autoplay();
+  }
+
+  autoplay() {
+    this.v.play().catch(() => { this.v.muted = true; this.v.play().catch(() => this.$('.pload').classList.add('hidden')); });
+  }
+
+  async loadHls(src, token) {
+    const v = this.v;
+    // iPhone/iPad: o próprio sistema toca HLS (mais estável, sem depender de CORS nem do hls.js)
+    if (IOS && v.canPlayType('application/vnd.apple.mpegurl')) { v.src = src.url; return; }
+    const Hls = await loadHls();
+    if (!Hls.isSupported()) {
+      if (v.canPlayType('application/vnd.apple.mpegurl')) { v.src = src.url; return; }
+      throw new Error('Este navegador não suporta HLS.');
+    }
+    let Ctor = Hls;
+    const cfg = {
+      enableWorker: true, backBufferLength: this.live ? 20 : 60, maxBufferLength: this.live ? 20 : 45,
+      liveSyncDurationCount: 3, startFragPrefetch: true, abrEwmaDefaultEstimate: 2500000, startPosition: src.startAt > 5 ? src.startAt : -1,
+      manifestLoadingMaxRetry: 3, levelLoadingMaxRetry: 4, fragLoadingMaxRetry: 6,
+    };
+    if (src.p2p) {
+      const P2P = await loadP2P();
+      if (P2P) {
+        Ctor = P2P.injectMixin(Hls);
+        cfg.p2p = {
+          core: { swarmId: src.swarmId, ...(this.o.trackers && this.o.trackers.length ? { announceTrackers: this.o.trackers } : {}) },
+          onHlsJsCreated: (h) => this.bindP2P(h),
+        };
+      }
+    }
+    if (token !== this.token) return;
+    const h = (this.hls = new Ctor(cfg));
+    h.on(Hls.Events.ERROR, (_, d) => {
+      if (!d.fatal) return;
+      if (d.type === Hls.ErrorTypes.MEDIA_ERROR && this.retries < 3) { this.retries++; h.recoverMediaError(); }
+      else if (d.type === Hls.ErrorTypes.NETWORK_ERROR && this.retries < 4) { this.retries++; setTimeout(() => this.hls === h && h.startLoad(), 1500 * this.retries); }
+      else if (!this.live && this.src && this.src.alts) this.tryAlternatives();
+      else if (this.tryUrl2()) return;
+      else this.fail(d.type === Hls.ErrorTypes.NETWORK_ERROR ? 'Sem resposta do servidor de vídeo. O canal pode estar fora do ar.' : 'Erro ao decodificar o vídeo.');
+    });
+    h.on(Hls.Events.LEVEL_SWITCHED, (_, d) => {
+      const l = h.levels[d.level]; const k = this.$('.kbps');
+      if (k && l && l.bitrate) k.textContent = Math.round(l.bitrate / 1000) + ' kbps';
+    });
+    h.loadSource(src.url);
+    h.attachMedia(v);
+  }
+
+  bindP2P(h) {
+    const eng = h.p2pEngine; if (!eng) return;
+    const on = (n, f) => { try { eng.addEventListener(n, f); } catch {} };
+    on('onPeerConnect', (p) => { this.stats.peers.add(p.peerId); this.badge(); });
+    on('onPeerClose', (p) => { this.stats.peers.delete(p.peerId); this.badge(); });
+    on('onChunkDownloaded', (bytes, source) => { if (source === 'p2p') this.stats.p2p += bytes; else this.stats.http += bytes; this.badge(); });
+    this.p2pOn = true; this.badge();
+  }
+
+  badge() {
+    const b = this.$('.p2pbadge'), ic = this.$('[data-p2pic]');
+    const tot = this.stats.http + this.stats.p2p;
+    const active = !!(this.hls && this.hls.p2pEngine);
+
+    if (!b) return;
+    if (!active) { b.classList.add('hidden'); return; }
+    b.classList.remove('hidden');
+    const pct = tot ? Math.round((this.stats.p2p / tot) * 100) : 0;
+    b.textContent = `P2P · ${this.stats.peers.size} peer${this.stats.peers.size === 1 ? '' : 's'} · ${pct}% via rede`;
+  }
+
+  async loadTs(src, token) {
+    const mpegts = await loadMpegts();
+    if (token !== this.token) return;
+    if (!mpegts.getFeatureList().mseLivePlayback) throw new Error('Este navegador não suporta MPEG-TS. Use HLS nas configurações.');
+    const p = (this.ts = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: new URL(src.url, location.href).href },
+      { enableWorker: true, liveBufferLatencyChasing: true, liveBufferLatencyMaxLatency: 6, lazyLoad: false }));
+    p.on(mpegts.Events.ERROR, () => {
+      if (this.retries === 0 && this.tryUrl2()) return;
+      if (this.retries++ < 3) setTimeout(() => this.ts === p && this.load(this.src), 2000);
+      else this.fail('O canal não respondeu em MPEG-TS. Tente HLS nas configurações.');
+    });
+    p.attachMediaElement(this.v);
+    p.load();
+  }
+
+  /** Primeiro tenta o mesmo vídeo pela outra rota (servidor principal ↔ DNS do login). */
+  tryUrl2() {
+    if (!this.src || !this.src.url2) return false;
+    this.load({ ...this.src, url: this.src.url2, url2: null, keepAlts: true });
+    return true;
+  }
+
+  /** O arquivo original não tocou: tenta outras versões do mesmo conteúdo (HLS, MP4) antes de desistir. */
+  async tryAlternatives() {
+    if (this.tryUrl2()) return;
+    const src = this.src;
+    if (!src || !src.alts) return this.fail(this.fileError());
+    if (!this.altList) { this.$('.pload').classList.remove('hidden'); try { this.altList = await src.alts(); } catch { this.altList = []; } }
+    const next = this.altList.shift();
+    if (next) {
+      const t = this.curTime ? this.curTime() : 0;
+      return this.load({ ...src, ...next, startAt: t > 5 ? t : src.startAt, keepAlts: true });
+    }
+    // nada tocou: pergunta ao servidor o motivo
+    let msg = this.fileError();
+    try { const why = src.probe ? await src.probe() : null; if (why) msg = why; } catch {}
+    this.fail(msg, true);
+  }
+
+  fileError() {
+    const e = this.v.error; if (!e) return 'Erro ao reproduzir.';
+    if (e.code === 4 || e.code === 3) return 'O navegador não consegue tocar este arquivo (comum em MKV/AVI com áudio AC3/DTS ou vídeo HEVC). O administrador pode ativar a conversão com ffmpeg no painel (VPS).';
+    return 'Falha ao carregar o vídeo.';
+  }
+
+  fail(msg, probed) {
+    // pergunta ao servidor o motivo real (fora do ar, limite de telas...) e troca a mensagem
+    if (!probed && this.src && this.src.probe && !/carregar o player|não suporta/i.test(String(msg))) { const src = this.src; src.probe().then((why) => { const p = this.src === src && this.$('.perr p'); if (why && p) p.textContent = why; }).catch(() => {}); }
+    this.$('.pload').classList.add('hidden');
+    this.$$('.perr').forEach((e) => e.remove());
+    this.host.insertAdjacentHTML('beforeend', `<div class="perr"><div><b>Não foi possível reproduzir</b><p>${escH(msg)}</p>
+      <button class="sbtn f" data-a="retry" style="margin-top:6px">Tentar novamente</button></div></div>`);
+    const r = this.$('.perr .f'); if (r && !this.mini) r.focus();
+  }
+
+  pause() { this.wasPlaying = !this.v.paused; this.v.pause(); }
+  resume() { if (this.wasPlaying) this.v.play().catch(() => {}); }
+
+  /** Teclas no player de tela cheia. Retorna true se tratou. */
+  onKey(e) {
+    if (this.mini) return false;
+    this.wake();
+    const k = e.key, a = document.activeElement;
+    const inTop = a && a.closest && (a.closest('.ptop') || a.closest('.lbar'));
+    if (this.menu) {
+      if (k === 'Escape' || k === 'Backspace' || k === 'GoBack') { e.preventDefault(); this.closeMenu(); return true; }
+      if (k === 'ArrowUp' || k === 'ArrowDown') {
+        e.preventDefault();
+        const bs = [...this.menu.querySelectorAll('button')]; const i = bs.indexOf(a);
+        const n = bs[Math.max(0, Math.min(bs.length - 1, i + (k === 'ArrowDown' ? 1 : -1)))]; if (n) n.focus();
+        return true;
+      }
+      return k === 'ArrowLeft' || k === 'ArrowRight';
+    }
+    switch (k) {
+      case 'Escape': case 'Backspace': case 'GoBack': case 'BrowserBack':
+        e.preventDefault(); if (document.fullscreenElement) document.exitFullscreen(); this.o.onClose && this.o.onClose(); return true;
+      case ' ': case 'MediaPlayPause': if (a && a.tagName === 'BUTTON' && k === ' ') return false; e.preventDefault(); this.toggle(); return true;
+      case 'ArrowLeft': case 'ArrowRight':
+        if (inTop || (a && a.classList && a.classList.contains('vol'))) return false; // na barra de volume, as setas mudam o volume
+        if (this.live) return false;
+        e.preventDefault(); this.seekTo(this.curTime() + (k === 'ArrowRight' ? 10 : -10)); return true;
+      case 'ArrowUp': e.preventDefault(); { const b = inTop ? null : (this.$('.ptop .ib') || this.$('.lbar [data-a="play"]')); if (b) b.focus(); } return true;
+      case 'ArrowDown': e.preventDefault(); { const b = this.$('.pbot [data-a="play"]') || this.$('.lbar [data-a="play"]'); if (b) b.focus(); } return true;
+      case 'f': case 'F': this.fullscreen(); return true;
+      case 'm': case 'M': this.v.muted = !this.v.muted; return true;
+      case '+': case '=': this.v.muted = false; this.v.volume = Math.min(1, this.v.volume + 0.1); return true;
+      case '-': this.v.volume = Math.max(0, this.v.volume - 0.1); return true;
+    }
+    return false;
+  }
+
+  destroy() {
+    this.token = null;
+    clearTimeout(this.idleT); clearTimeout(this.audT); clearTimeout(this.rsT);
+    this.teardown();
+    document.removeEventListener('fullscreenchange', this.onFs);
+    document.documentElement.classList.remove('pfs-open');
+    if (this.host.classList.contains('pseudofs')) document.querySelectorAll('.pfs-anc').forEach((e) => e.classList.remove('pfs-anc'));
+    if (document.fullscreenElement && this.host.contains(document.fullscreenElement)) document.exitFullscreen().catch(() => {});
+    this.host.innerHTML = '';
+  }
+}

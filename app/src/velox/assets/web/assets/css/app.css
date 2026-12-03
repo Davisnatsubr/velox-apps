@@ -786,3 +786,11 @@ html.phoneland .sitem{font-size:19px}
 .exacts button{min-width:136px;padding:11px 18px;border-radius:9px;border:1px solid #2a2e3a;background:#121520;color:#fff;font-weight:700;font-size:14px}
 .exacts button.pri{background:#fff;color:#000;border-color:#fff}.exacts button.red{border-color:#5a1b25}
 .exacts button:focus-visible,.exacts button:hover{outline:2px solid #fff;outline-offset:2px}
+/* categorias dos canais/filmes/séries no tamanho do Spark (linhas mais altas, ícone e letra maiores) */
+.cat{gap:14px;padding:13px 16px;margin-bottom:10px;border-radius:10px;font-size:15.5px;min-height:58px;border-bottom:2px solid #1d2028}
+.cat .ic{width:36px;height:36px;border-radius:8px}
+.cat .ic svg{width:21px;height:21px}
+.cat .ic.emo{font-size:19px}
+/* atalhos parados (app e celular): sem brilho/zoom ao focar */
+html.sc-still .sctile::after{display:none}
+html.sc-still .sctile,html.sc-still .sctile:hover,html.sc-still .sctile:focus-visible{transform:none;transition:none}

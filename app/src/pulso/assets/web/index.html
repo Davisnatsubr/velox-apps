@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0e1424">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" type="image/svg+xml" href="favicon-pulso.svg">
+<link rel="apple-touch-icon" href="favicon-pulso.svg">
+<title>Pulso</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/player.css?v=2.2.0">
+<link rel="stylesheet" href="assets/css/pulso.css?v=2.2.0">
+<script>
+/* App Android na TV/tablet deitado: mostra o site em 1440 de largura com escala fixa calculada
+   (antes dependia do "overview" do WebView, que errava depois de recarregar ou mudar o tamanho da janela). */
+(function(){var u=navigator.userAgent,d=document.documentElement;if(!/VeloxApp/.test(u))return;d.classList.add('inapp');
+var m=document.querySelector('meta[name=viewport]');
+function size(){try{var s=window.AndroidApp&&AndroidApp.viewSize&&String(AndroidApp.viewSize()).split(',');if(s&&+s[0]>0)return[+s[0],+s[1]]}catch(e){}return[innerWidth,innerHeight]}
+function apply(w,h){if(!m||!w)return;var tv=/AndroidTV/.test(u)||(w>h&&Math.min(w,h)>=500);
+ if(tv&&w<1400){var k=Math.round(w/1440*1000)/1000;m.setAttribute('content','width=1440,initial-scale='+k+',minimum-scale='+k+',maximum-scale='+k+',user-scalable=no,viewport-fit=cover');d.classList.add('tvapp')}
+ else{m.setAttribute('content','width=device-width,initial-scale=1,minimum-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover');d.classList.remove('tvapp')}}
+var z=size();apply(z[0],z[1]);
+window.__appResize=function(w,h){apply(+w,+h)};})();
+</script>
+<script type="importmap">
+{
+  "imports": {
+    "hls.js": "https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.mjs",
+    "p2p-media-loader-core": "https://cdn.jsdelivr.net/npm/p2p-media-loader-core@^2/dist/p2p-media-loader-core.es.min.js",
+    "p2p-media-loader-hlsjs": "https://cdn.jsdelivr.net/npm/p2p-media-loader-hlsjs@^2/dist/p2p-media-loader-hlsjs.es.min.js"
+  }
+}
+</script>
+</head>
+<body>
+<div id="boot"><div class="beat"><svg viewBox="0 0 220 60" aria-hidden="true"><path d="M0 30h70l12-22 16 44 14-30 8 8h100"/></svg></div></div>
+<div id="app"></div>
+<div id="sheet-root"></div>
+<div id="player-root"></div>
+<div id="toast" role="status"></div>
+<script type="module" src="assets/pulso/pulso.js?v=2.2.0"></script>
+<script src="assets/js/appupdate.js?v=2.2.0" defer></script>
+</body>
+</html>

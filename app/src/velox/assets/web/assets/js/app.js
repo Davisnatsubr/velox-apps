@@ -1,5 +1,5 @@
 /* WebPlayer — IPTV (Xtream) + P2P híbrido. Sem dependências de build. */
-import { Player, preloadEngines, IOS } from './player.js?v=0.4.0';
+import { Player, preloadEngines, IOS } from './player.js?v=0.4.1';
 import { I } from './icons.js?v=0.1.7';
 
 /* ============================== ESTADO ============================== */
@@ -531,20 +531,23 @@ async function viewHome() {
   app.innerHTML = topbar('home') + `<main class="page"><div class="heroc" id="hero"><div class="center"><div class="spinner"></div></div></div><div id="rows"></div></main>`;
   const rows = $('#rows');
 
-  const sc = (S.cfg.shortcuts || []).map((x) => `<button class="sctile f" data-hub="${esc(x.id)}" title="${esc(x.name)}" style="${isVid(x.img) ? '' : bg(x.img)}">${mediaBG(x.img)}<span>${x.img ? '' : esc(x.name)}</span></button>`).join('');
+  // no app: imagem própria do app (parada) quando o painel tiver; senão a do site, congelada
+  const tileImg = (x) => (NATIVE && x.app_img ? x.app_img : x.img);
+  const sc = (S.cfg.shortcuts || []).map((x) => { const im = tileImg(x); return `<button class="sctile f" data-hub="${esc(x.id)}" title="${esc(x.name)}" style="${isVid(im) ? '' : bg(im)}">${mediaBG(im)}<span>${im ? '' : esc(x.name)}</span></button>`; }).join('');
   const cm = S.cont.movie.map((x) => posterHTML('movie', { stream_id: x.id, name: x.name, stream_icon: x.icon }, { noTag: true })).join('');
   const cs = S.cont.series.map((x) => posterHTML('series', { series_id: x.id, name: x.name, cover: x.icon }, { noTag: true })).join('');
   S.favs.live.forEach((x) => itemCache.set('live:' + x.id, { stream_id: x.id, name: x.name, stream_icon: x.icon }));
   rows.innerHTML = railHTML('Escolha seu streaming', I.playC, sc) + '<div id="games-row"></div>'
     + railHTML('Continue assistindo', I.clock, cm + cs) + railHTML('Canais favoritos', I.heart, S.favs.live.map(chanTileHTML).join('')) + '<div id="cat-rows"></div>';
 
-  // celular: atalhos parados (sem vídeo/GIF se mexendo), menores e lado a lado
-  if (matchMedia('(max-width:700px)').matches) {
+  // celular e app: atalhos parados (sem vídeo/GIF se mexendo e sem brilho)
+  if (NATIVE || matchMedia('(max-width:700px)').matches) {
+    document.documentElement.classList.add('sc-still');
     $$('.sctile').forEach((t) => {
       const v = t.querySelector('video'); if (v) { v.removeAttribute('autoplay'); v.removeAttribute('loop'); v.addEventListener('loadeddata', () => v.pause(), { once: true }); v.pause(); }
       const sc0 = (S.cfg.shortcuts || []).find((x) => x.id === t.dataset.hub);
-      if (sc0 && /\.gif(\?|$)/i.test(sc0.img)) { // congela o GIF no primeiro quadro
-        const im = new Image(); im.onload = () => { try { const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0); t.style.backgroundImage = `url('${c.toDataURL()}')`; } catch {} }; im.src = sc0.img;
+      if (sc0 && !(NATIVE && sc0.app_img) && /\.gif(\?|$)/i.test(sc0.img)) { // congela o GIF no primeiro quadro
+        const im = new Image(); if (LOCAL_APP) im.crossOrigin = "anonymous"; im.onload = () => { try { const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0); t.style.backgroundImage = `url('${c.toDataURL()}')`; } catch {} }; im.src = sc0.img;
       }
     });
   } else

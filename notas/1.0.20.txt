@@ -1,0 +1,7 @@
+Velox Play / Pulso Play 1.0.20
+- Interface própria dentro do app (como o Spark): abre do aparelho e conversa com o servidor por API.
+- Lista vencida ou usuário não localizado: aviso com Fechar app, Recarregar e Sair.
+- Mesma proporção em qualquer celular e tablet (Velox).
+- Atalhos de streaming parados no app, com imagem própria do app (opcional, pelo painel).
+- "Rolando agora" volta a aparecer mesmo quando a lista não tem canais com o nome dos times.
+Este app é apenas um reprodutor (player): não fornece nem vende conteúdo.

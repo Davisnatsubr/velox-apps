@@ -1,11 +1,13 @@
 #!/bin/sh
-# Copia a interface do Velox (pasta do site) para dentro do app: app/src/velox/assets/web
-# Uso: sh tools/sync-web.sh /caminho/do/webplayer
+# Copia a interface do site para dentro do app (como o Spark: o app leva a própria interface).
+# Uso: sh tools/sync-web.sh velox /caminho/do/webplayer
+#      sh tools/sync-web.sh pulso /caminho/do/velox-pulso
 set -e
-SRC="${1:?informe a pasta do webplayer}"
-DST="$(dirname "$0")/../app/src/velox/assets/web"
-rm -rf "$DST"; mkdir -p "$DST/assets"
-cp "$SRC/index.html" "$SRC/favicon.svg" "$DST/"
-cp -r "$SRC/assets/css" "$SRC/assets/js" "$DST/assets/"
-[ -d "$SRC/assets/vendor" ] && cp -r "$SRC/assets/vendor" "$DST/assets/" || true
-echo "interface copiada para $DST"
+FLAVOR="${1:?informe velox ou pulso}"; SRC="${2:?informe a pasta do site}"
+DST="$(dirname "$0")/../app/src/$FLAVOR/assets/web"
+rm -rf "$DST"; mkdir -p "$DST"
+cp "$SRC/index.html" "$DST/"
+for f in "$SRC"/*.svg; do [ -f "$f" ] && cp "$f" "$DST/"; done
+mkdir -p "$DST/assets"
+for d in css js pulso vendor; do [ -d "$SRC/assets/$d" ] && cp -r "$SRC/assets/$d" "$DST/assets/"; done
+echo "interface ($FLAVOR) copiada para $DST"
