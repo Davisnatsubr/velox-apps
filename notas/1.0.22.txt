@@ -1,0 +1,3 @@
+Velox Play / Pulso Play 1.0.22
+- Corrige a tela "Não foi possível abrir" ao iniciar (a interface guardada no app não era encontrada).
+Este app é apenas um reprodutor (player): não fornece nem vende conteúdo.

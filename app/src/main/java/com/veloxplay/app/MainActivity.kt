@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
        Se o app não tiver a interface guardada (ex.: Pulso), abre o site como antes. */
     private val localUi: Boolean by lazy { try { assets.open("web/index.html").close(); true } catch (e: Exception) { false } }
     private val assetLoader by lazy {
-        WebViewAssetLoader.Builder().addPathHandler("/web/", WebViewAssetLoader.AssetsPathHandler(this)).build()
+        WebViewAssetLoader.Builder().addPathHandler("/", WebViewAssetLoader.AssetsPathHandler(this)).build() // "/web/index.html" -> assets/web/index.html
     }
     private val localHost = WebViewAssetLoader.DEFAULT_DOMAIN
 
