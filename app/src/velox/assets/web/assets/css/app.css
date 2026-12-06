@@ -865,3 +865,36 @@ h1.withlogo{font-size:22px!important;line-height:1.2!important;font-family:Robot
 .grid.ccgrid{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
 .grid.ccgrid .ccard{width:auto}
 .gtv{display:flex;align-items:center;gap:6px;width:100%;margin-bottom:4px}.gtv svg{width:16px;height:16px}
+/* 0.4.5: tela cheia do ao vivo no modelo do Spark — sem a barra de baixo; painel do canal embaixo e menu Opções no canto */
+.mini.isfs .ctrl,.mini.isfs .kbps{display:none!important}
+.mini.isfs .pinfo{bottom:18px;left:2.2%;right:2.2%;padding:14px 18px 16px;background:rgba(20,22,28,.94);border-radius:14px}
+.pinfo .pi-head{margin-bottom:12px}
+.pinfo .pi-logo{width:52px;height:52px;background-color:#fff;background-size:72%;display:grid;place-items:center;color:#20232b;font-weight:800;font-size:18px}
+.pinfo .pi-logo.none{background:#2a2e38;color:#fff}
+.pinfo .pi-nm{flex:1;min-width:0}
+.pinfo .pi-nm b{font-size:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pinfo .pi-badges{display:flex;gap:8px;flex:none}
+.pinfo .pi-badges span{background:#fff;color:#111;font-size:12px;font-weight:700;padding:5px 10px;border-radius:6px}
+.pinfo .pi-grid{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:stretch}
+.pinfo .pi-left{display:flex;flex-direction:column;gap:10px;min-width:0}
+.pinfo .pi-now,.pinfo .pi-next,.pinfo .pi-syn{background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:11px 14px}
+.pinfo .pi-t,.pinfo .pi-tm,.pinfo .pi-next{display:flex;align-items:center;gap:8px}
+.pinfo .pi-t span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pinfo .pi-t svg,.pinfo .pi-tm svg,.pinfo .pi-next svg,.pinfo .pi-syn small svg{width:17px;height:17px;flex:none;color:#c9cdd8}
+.pinfo .pi-next{margin-top:0;font-size:14px;color:#dfe2ea}
+.pinfo .pi-next span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pinfo .pi-next em{font-style:normal;color:#9aa0ae;margin-left:auto}
+.pinfo .pi-syn small{display:flex;align-items:center;gap:6px;font-size:14px;color:#fff}
+.pinfo .pi-syn p{-webkit-line-clamp:4;font-size:14px;margin-top:8px}
+.menu.fsmenu{top:18px!important;left:2.2%!important;right:auto!important;bottom:auto!important;max-height:calc(100% - 250px);min-width:320px}
+.menu .mfoot{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:4px}
+.menu .mfoot button{display:flex;align-items:center;justify-content:center;gap:8px;background:#262a34;padding:11px;font-weight:700}
+.menu .mfoot svg{width:17px;height:17px}
+html.phoneland .mini.isfs .pinfo{bottom:12px}
+html.phoneland .pinfo .pi-nm b{font-size:20px}
+.mini.isfs .menu.fsmenu{top:74px!important;bottom:auto!important;left:2.2%!important;right:auto!important;max-height:calc(100% - 330px);min-width:330px;padding:10px}
+.mini.isfs .menu.fsmenu .mhead{font-size:17px;padding:4px 6px 10px}
+.mini.isfs .menu.fsmenu .mhead .mx{width:34px;height:34px}
+.mini.isfs .menu.fsmenu button.orow{padding:11px 12px;margin-bottom:6px;font-size:15px;gap:12px}
+.mini.isfs .menu.fsmenu button.orow svg{width:18px;height:18px}
+.mini.isfs .menu.fsmenu button.orow{padding:8px 12px;margin-bottom:5px;font-size:14px}

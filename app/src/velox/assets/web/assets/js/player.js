@@ -142,18 +142,24 @@ export class Player {
     const i = this.info || {}, now = i.now, nx = i.next;
     const hm = (t) => { const d = new Date(t * 1000); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
     const pct = now ? Math.max(0, Math.min(100, ((Date.now() / 1000 - now.st) / (now.en - now.st)) * 100)) : 0;
-    el.innerHTML = `<div class="pi-head">${i.icon ? `<span class="pi-logo" style="background-image:url('${escH(i.icon)}')"></span>` : ''}
-        <div class="pi-nm"><b>${escH(i.name || this.o.title || '')}</b><small data-pq>Auto</small></div></div>
-      <div class="pi-grid"><div class="pi-now">${now ? `<div class="pi-t"><b>Agora:</b> ${escH(now.title)}</div><div class="pi-bar"><i style="width:${pct}%"></i></div><div class="pi-tm">${hm(now.st)} - ${hm(now.en)}</div>` : '<div class="pi-t muted">Sem guia de programação</div>'}
-        ${nx ? `<div class="pi-next">Próximo: <b>${escH(nx.title)}</b> <span>${hm(nx.st)}</span></div>` : ''}</div>
-        ${now && now.desc ? `<div class="pi-syn"><small>Sinopse</small><p>${escH(now.desc)}</p></div>` : ''}</div>`;
+    const nm = i.name || this.o.title || '';
+    el.innerHTML = `<div class="pi-head"><span class="pi-logo ${i.icon ? '' : 'none'}" ${i.icon ? `style="background-image:url('${escH(i.icon)}')"` : ''}>${i.icon ? '' : escH(nm.replace(/[^A-Za-zÀ-ú0-9]/g, '').slice(0, 2).toUpperCase())}</span>
+        <div class="pi-nm"><b>${escH(nm)}</b><small data-pq>Auto</small></div><div class="pi-badges"><span data-pb1>Auto</span><span data-pb2 hidden></span></div></div>
+      <div class="pi-grid"><div class="pi-left">
+          <div class="pi-now">${now ? `<div class="pi-t">${I.clap || ''}<span><b>Agora:</b> ${escH(now.title)}</span></div><div class="pi-bar"><i style="width:${pct}%"></i></div><div class="pi-tm">${I.clock || ''}<span>${hm(now.st)} - ${hm(now.en)}</span></div>` : `<div class="pi-t muted">Sem guia de programação para este canal</div>`}</div>
+          ${nx ? `<div class="pi-next">${I.clock || ''}<span>Próximo: <b>${escH(nx.title)}</b></span><em>${hm(nx.st)}</em></div>` : ''}</div>
+        <div class="pi-syn"><small>${I.lines || ''} Sinopse</small><p>${escH((now && now.desc) || 'Sem sinopse para este programa.')}</p></div></div>`;
     this.infoQ();
   }
   infoQ() {
     const q = this.$('.pinfo [data-pq]'); if (!q) return;
     const h = this.v.videoHeight, k = (this.$('.kbps') || {}).textContent || '';
     const lv = this.hls && this.hls.autoLevelEnabled === false ? 'Manual' : 'Auto';
-    q.textContent = [lv, h ? h + 'p' : '', (k.match(/\d+\s*kbps/i) || [''])[0]].filter(Boolean).join(' • ');
+    const kb = (k.match(/\d+\s*kbps/i) || [''])[0];
+    q.textContent = [lv, h ? h + 'p' : '', kb].filter(Boolean).join(' • ');
+    const b1 = this.$('.pinfo [data-pb1]'), b2 = this.$('.pinfo [data-pb2]');
+    if (b1) b1.textContent = lv;
+    if (b2) { const t = [h ? h + 'p' : '', kb].filter(Boolean).join(' • '); b2.textContent = t; b2.hidden = !t; }
   }
 
   miniHTML() {
@@ -176,7 +182,7 @@ export class Player {
       if (b) { e.stopPropagation(); return this.action(b.dataset.a, b); }
       const mi = e.target.closest('[data-mi]');
       if (mi) return this.menuPick(mi);
-      if (e.target === v || e.target.closest('.pv')) { if (this.menu) return this.closeMenu(); if (!this.mini) this.toggle(); else if (this.host.classList.contains('isfs')) this.wake(); else this.fullscreen(); }
+      if (e.target === v || e.target.closest('.pv')) { if (this.menu) return this.closeMenu(); if (!this.mini) this.toggle(); else if (this.host.classList.contains('isfs')) { this.wake(); this.openMenu('opts'); } else this.fullscreen(); }
     });
     v.addEventListener('dblclick', () => this.fullscreen());
     const ld = this.$('.pload');
@@ -345,6 +351,7 @@ export class Player {
       const asp = (ASPECTS.find((x) => x[0] === this.aspect) || ASPECTS[0])[1];
       opts = [{ v: 'sub:quality', t: 'Qualidade', r: q, ic: I.hd }, { v: 'sub:audio', t: 'Áudio', ic: I.vol }, { v: 'sub:subs', t: 'Legendas', ic: I.cc },
         { v: 'sub:aspect', t: 'Formato da tela', r: asp, ic: I.aspect }, { v: 'mute', t: 'Som', r: this.v.muted ? 'Desligado' : 'Ligado', ic: this.v.muted ? I.mute : I.vol }];
+      if (this.live) opts.push({ v: 'edge', t: 'Ao vivo (sem delay)', ic: I.bolt });
     } else if (kind === 'aspect') {
       title = 'Formato da tela';
       opts = ASPECTS.map(([v, t]) => ({ v, t, on: this.aspect === v }));
@@ -360,9 +367,11 @@ export class Player {
     m.className = 'menu'; m.dataset.kind = kind;
     m.innerHTML = kind === 'opts'
       ? `<div class="mhead">${I.sliders}<b>Opções</b><button class="mx f" data-a="closemenu" aria-label="Fechar">${I.x}</button></div>` + opts.map((o) => `<button class="f orow" data-mi="${o.v}">${o.ic}<span>${escH(o.t)}</span><em>${escH(o.r || '')}</em><i>›</i></button>`).join('')
+        + (this.host.classList.contains('isfs') ? `<div class="mfoot"><button class="f" data-a="closemenu">${I.back} Fechar</button><button class="f" data-a="full">${I.fsx} Sair</button></div>` : '')
       : `<h4>${title}</h4>` + (opts.length ? opts.map((o) => `<button class="f ${o.on ? 'on' : ''}" data-mi="${o.v}">${escH(o.t)}</button>`).join('') : `<div style="padding:8px 12px;color:#9097ab">Nenhuma opção neste conteúdo</div>`);
     m.classList.toggle('opts', kind === 'opts');
-    if (this.mini || this.live) { m.style.top = 'auto'; m.style.bottom = this.mini && !document.fullscreenElement ? '60px' : '96px'; m.style.right = '12px'; }
+    if (this.mini && this.host.classList.contains('isfs')) { m.classList.add('fsmenu'); } // tela cheia: no canto de cima, como o Spark
+    else if (this.mini || this.live) { m.style.top = 'auto'; m.style.bottom = this.mini && !document.fullscreenElement ? '60px' : '96px'; m.style.right = '12px'; }
     else if (kind === 'eps') { m.style.top = 'auto'; m.style.bottom = '110px'; m.style.right = '110px'; }
     this.host.appendChild(m); this.menu = m;
     const first = m.querySelector('.on') || m.querySelector('button'); if (first) first.focus();
@@ -373,6 +382,7 @@ export class Player {
     if (kind === 'opts') {
       if (raw.startsWith('sub:')) return this.openMenu(raw.slice(4));
       if (raw === 'mute') { this.v.muted = !this.v.muted; return this.openMenu('opts'); }
+      if (raw === 'edge') { this.closeMenu(); return this.goLive(); }
     }
     if (kind === 'aspect') { this.setAspect(raw); return this.closeMenu(); }
     if (kind === 'eps') { this.closeMenu(); if (raw !== this.o.episodes.current) this.o.episodes.pick(raw); return; }

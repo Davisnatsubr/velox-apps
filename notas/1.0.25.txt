@@ -1,0 +1,4 @@
+Velox Play / Pulso Play 1.0.25
+- Player de filmes e séries: botões de play/pause, voltar e avançar com ícones simples (uma cor só).
+- Tela cheia do ao vivo no modelo do Spark: painel do canal embaixo (agora, próximo e sinopse) e menu Opções no canto, sem a barra de baixo.
+Este app é apenas um reprodutor (player): não fornece nem vende conteúdo.

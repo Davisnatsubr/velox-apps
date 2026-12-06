@@ -31,7 +31,7 @@
             android:layout_height="46dp"
             android:background="@drawable/spark_btn_bg"
             android:contentDescription="Voltar 10 segundos"
-            android:padding="9dp"
+            android:padding="11dp"
             android:scaleType="fitCenter"
             android:tint="#FFFFFF" />
 
@@ -43,7 +43,7 @@
             android:layout_marginEnd="10dp"
             android:background="@drawable/spark_play_bg"
             android:contentDescription="Play"
-            android:padding="13dp"
+            android:padding="16dp"
             android:scaleType="fitCenter"
             android:tint="#111111" />
 
@@ -53,7 +53,7 @@
             android:layout_height="46dp"
             android:background="@drawable/spark_btn_bg"
             android:contentDescription="Avançar 10 segundos"
-            android:padding="9dp"
+            android:padding="11dp"
             android:scaleType="fitCenter"
             android:tint="#FFFFFF" />
 

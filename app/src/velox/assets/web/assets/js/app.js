@@ -1,5 +1,5 @@
 /* WebPlayer — IPTV (Xtream) + P2P híbrido. Sem dependências de build. */
-import { Player, preloadEngines, IOS } from './player.js?v=0.4.4';
+import { Player, preloadEngines, IOS } from './player.js?v=0.4.5';
 import { I } from './icons.js?v=0.1.7';
 
 /* ============================== ESTADO ============================== */

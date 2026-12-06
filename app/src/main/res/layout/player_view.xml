@@ -5,4 +5,8 @@
     android:layout_height="match_parent"
     android:focusable="true"
     app:controller_layout_id="@layout/spark_controls"
-    app:show_buffering="always" />
+    app:show_buffering="always"
+    app:play_icon="@drawable/spark_ic_play"
+    app:pause_icon="@drawable/spark_ic_pause"
+    app:rewind_icon="@drawable/spark_ic_rew"
+    app:fastforward_icon="@drawable/spark_ic_ffwd" />
