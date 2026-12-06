@@ -858,3 +858,10 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 html.inapp .subbar{background:#1b1d24;border-bottom-color:#262a34}
 html.inapp .sleft{background:#1a1c22;border-right-color:#262a34}
 html.inapp .mpage{background:#121419}
+/* logo do título (TMDB) acima do nome, como o Spark */
+.tlogo{display:block;max-width:min(420px,60%);max-height:130px;object-fit:contain;object-position:left bottom;margin:4px 0 8px;filter:drop-shadow(0 4px 14px rgba(0,0,0,.6))}
+h1.withlogo{font-size:22px!important;line-height:1.2!important;font-family:Roboto,system-ui,sans-serif!important;font-weight:500!important;letter-spacing:0!important;color:#dfe2ea;margin-top:0!important}
+/* "Continuar" na página de filmes/séries: grade de cartões deitados */
+.grid.ccgrid{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+.grid.ccgrid .ccard{width:auto}
+.gtv{display:flex;align-items:center;gap:6px;width:100%;margin-bottom:4px}.gtv svg{width:16px;height:16px}

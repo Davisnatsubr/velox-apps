@@ -1,5 +1,5 @@
 /* WebPlayer — IPTV (Xtream) + P2P híbrido. Sem dependências de build. */
-import { Player, preloadEngines, IOS } from './player.js?v=0.4.3';
+import { Player, preloadEngines, IOS } from './player.js?v=0.4.4';
 import { I } from './icons.js?v=0.1.7';
 
 /* ============================== ESTADO ============================== */
@@ -146,7 +146,7 @@ const loadGames = (force) => S.cfg.games_on ? cached('games', () => api('games')
 const slimBoard = (j) => ({
   leagues: (j.leagues || []).slice(0, 1).map((l) => ({ name: l.name, logos: (l.logos || []).slice(0, 1).map((x) => ({ href: x.href })) })),
   events: (j.events || []).map((e) => ({ id: e.id, date: e.date, status: e.status, competitions: (e.competitions || []).slice(0, 1).map((c) => ({
-    date: c.date, status: c.status,
+    date: c.date, status: c.status, broadcasts: (c.broadcasts || []).map((b) => ({ names: b.names })), geoBroadcasts: (c.geoBroadcasts || []).map((b) => ({ media: b.media && { shortName: b.media.shortName } })),
     competitors: (c.competitors || []).map((t) => ({ homeAway: t.homeAway, score: t.score, team: t.team && { id: t.team.id, displayName: t.team.displayName, name: t.team.name, abbreviation: t.team.abbreviation, logo: t.team.logo, logos: (t.team.logos || []).slice(0, 1) } })),
     details: (c.details || []).map((d) => ({ type: d.type && { text: d.type.text }, redCard: d.redCard, yellowCard: d.yellowCard, scoringPlay: d.scoringPlay, ownGoal: d.ownGoal, penaltyKick: d.penaltyKick, clock: d.clock && { displayValue: d.clock.displayValue }, team: d.team && { id: d.team.id }, athletesInvolved: (d.athletesInvolved || []).slice(0, 2).map((a) => ({ displayName: a.displayName, shortName: a.shortName })) })),
   })) })),
@@ -502,6 +502,63 @@ function posterHTML(type, it, opts = {}) {
     ${pr ? `<div class="prog" style="width:${pr}%"></div>` : ''}</button>`;
 }
 /** "Continue assistindo" como no Spark: cartão deitado, quanto falta e a barra de progresso. */
+/* Imagem deitada e logo pelo TMDB (chave no painel): não depende só da lista. Guarda no aparelho. */
+const ART = LS.get('art', {});
+const artKey = (type, name) => type + ':' + norm(cleanName(name || ''));
+async function tmdbDirect(key, type, name) { // só quando o servidor do site não alcança o TMDB
+  const kind = type === 'series' ? 'tv' : 'movie';
+  const auth = key.length > 40 ? { headers: { Authorization: 'Bearer ' + key } } : {};
+  const qk = key.length > 40 ? '' : '&api_key=' + encodeURIComponent(key);
+  const y = (String(name).match(/[\(\[]\s*((19|20)\d\d)\s*[\)\]]/) || [])[1] || '';
+  const q = String(name).replace(/[\(\[][^\)\]]*[\)\]]/g, ' ').replace(/\b(4k|uhd|fhd|hd|dublado|legendado|leg|dub|lan[cç]amento)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+  const j = await fetch(`https://api.themoviedb.org/3/search/${kind}?language=pt-BR&query=${encodeURIComponent(q)}${y ? (kind === 'tv' ? '&first_air_date_year=' : '&year=') + y : ''}${qk}`, auth).then((r) => r.json());
+  const hit = (j.results || [])[0]; if (!hit) return { bd: '', logo: '' };
+  let logo = '';
+  try { const im = await fetch(`https://api.themoviedb.org/3/${kind}/${hit.id}/images?include_image_language=pt,en,null${qk}`, auth).then((r) => r.json());
+    const l = (im.logos || []).find((x) => x.iso_639_1 === 'pt') || (im.logos || []).find((x) => x.iso_639_1 === 'en') || (im.logos || [])[0]; if (l) logo = 'https://image.tmdb.org/t/p/w500' + l.file_path; } catch {}
+  return { bd: hit.backdrop_path ? 'https://image.tmdb.org/t/p/w780' + hit.backdrop_path : '', logo };
+}
+async function artFor(list) { // list: [{type, name, tmdb}] -> { chave: {bd, logo} }
+  if (!S.cfg.art_on) return {};
+  const out = {}, need = [];
+  for (const x of list) { const k = artKey(x.type, x.name); if (ART[k] && Date.now() - ART[k].t < 15 * 864e5) out[k] = ART[k]; else if (!need.some((n) => n.k === k)) need.push({ k, type: x.type, name: x.name, tmdb: x.tmdb || '' }); }
+  if (need.length) {
+    try {
+      const r = await api('art', {}, { items: need.slice(0, 30) });
+      for (const n of need) {
+        let a = (r.art || {})[n.k];
+        if ((!a || (!a.bd && !a.logo)) && r.client_key) { try { a = await tmdbDirect(r.client_key, n.type, n.name); } catch {} }
+        if (a) { ART[n.k] = { bd: a.bd || '', logo: a.logo || '', t: Date.now() }; out[n.k] = ART[n.k]; }
+      }
+      LS.set('art', ART);
+    } catch {}
+  }
+  return out;
+}
+/** Página de filme/série: fundo deitado (se a lista não tiver) e logo do título acima do nome, como o Spark. */
+function applyArt(type, name, tmdb, needBd, setBd, h1) {
+  if (!S.cfg.art_on) return;
+  artFor([{ type, name, tmdb }]).then((r) => {
+    const a = r[artKey(type, name)]; if (!a) return;
+    if (needBd && a.bd) setBd(a.bd);
+    if (a.logo && h1 && document.body.contains(h1) && !h1.previousElementSibling?.classList.contains('tlogo')) {
+      h1.insertAdjacentHTML('beforebegin', `<img class="tlogo" src="${esc(a.logo)}" alt="">`); h1.classList.add('withlogo');
+    }
+  });
+}
+/** Cartões de "continue assistindo" sem imagem deitada: completa pelo TMDB e guarda no item. */
+async function fillContArt(root) {
+  const cards = [...(root || document).querySelectorAll('.ccard .img.pst')]; if (!cards.length || !S.cfg.art_on) return;
+  const list = cards.map((c) => { const b = c.closest('.ccard'); const t = b.dataset.open; const x = S.cont[t].find((y) => String(y.id) === b.dataset.id) || {}; return { type: t, name: x.name || '', el: c, item: x }; });
+  const res = await artFor(list);
+  let changed = false;
+  for (const x of list) {
+    const a = res[artKey(x.type, x.name)]; if (!a || !a.bd) continue;
+    x.el.classList.remove('pst'); x.el.style.backgroundImage = `url('${a.bd}')`; x.el.querySelector('i')?.remove();
+    if (x.item && !x.item.bd) { x.item.bd = a.bd; changed = true; }
+  }
+  if (changed) save('cont');
+}
 const hms = (t) => { t = Math.floor(t); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
 function contCardHTML(type, x) {
   const p = S.prog[(type === 'movie' ? 'm' : 'e') + (type === 'movie' ? x.id : x.epId)];
@@ -578,6 +635,7 @@ async function viewHome() {
   S.favs.live.forEach((x) => itemCache.set('live:' + x.id, { stream_id: x.id, name: x.name, stream_icon: x.icon }));
   rows.innerHTML = railHTML('Escolha seu streaming', I.playC, sc) + '<div id="games-row"></div>'
     + railHTML('Continue assistindo', I.clock, cm + cs) + railHTML('Canais favoritos', I.heart, S.favs.live.map(chanTileHTML).join('')) + '<div id="cat-rows"></div>';
+  fillContArt(rows);
 
   // celular e app: atalhos parados (sem vídeo/GIF se mexendo e sem brilho)
   if (STILL) {
@@ -1005,8 +1063,9 @@ function showGame(g, userPick) {
     <div class="gsT">${crest(g.away)}<b>${esc(g.away.name)}</b></div>`;
   const ch = g.channels || [];
   $('#gc').innerHTML = ch.length
-    ? `<span class="lbl">Transmissões:</span>` + ch.map((c, k) => `<button class="chip f ${S.games.ch === String(c.id) ? 'on' : ''}" data-gch="${esc(c.id)}" title="${esc(c.name)}">Opção ${k + 1}</button>`).join('')
+    ? `<span class="lbl">Transmissões:</span>` + ch.map((c, k) => `<button class="chip f ${S.games.ch === String(c.id) ? 'on' : ''}" data-gch="${esc(c.id)}" title="${esc(c.name)}">${c.via ? esc(String(c.name).replace(/^[^A-Za-z0-9À-ú]+/, '').slice(0, 26)) : 'Opção ' + (k + 1)}</button>`).join('')
     : `<span class="lbl">Nenhum canal encontrado automaticamente para este jogo.</span><a class="chip f" href="#/live">Abrir canais</a>`;
+  if (g.tv && g.tv.length) $('#gc').insertAdjacentHTML('afterbegin', `<span class="lbl gtv">${I.tv} Passa em: <b>${esc(g.tv.join(', '))}</b></span>`);
   $('#gc').onclick = (e) => { const b = e.target.closest('[data-gch]'); if (b) playGameChannel(g, b.dataset.gch); };
   $('#gbig') && ($('#gbig').onclick = () => { if (ch[0]) playGameChannel(g, String(ch[0].id)); else toast('Nenhuma transmissão encontrada para este jogo'); });
   $('#gev').innerHTML = eventsHTML(g);
@@ -1044,12 +1103,14 @@ async function viewGrid(type, rest = []) {
   tickClock();
   try {
     const cs = await cats(type);
-    const all = [{ category_id: '__fav', category_name: 'Favoritos' }, { category_id: '__cont', category_name: 'Continue assistindo' }, { category_id: '', category_name: 'Todos' }, ...cs];
+    // como o Spark: "Continuar" vem primeiro (e já aberto) quando tem algo para continuar
+    const hasCont = S.cont[type].length > 0;
+    const all = [...(hasCont ? [{ category_id: '__cont', category_name: 'Continuar' }] : []), { category_id: '__fav', category_name: 'Favoritos' }, { category_id: '', category_name: 'Todos' }, ...cs];
     $('#gc').innerHTML = all.map((c) => catBtn(c, 'data-gcat', type)).join('');
     $('#gc').onclick = (e) => { const b = e.target.closest('[data-gcat]'); if (b) loadGridCat(type, b.dataset.gcat); };
     const want = rest[0] === 'cat' ? rest[1] : (S.grid.type === type ? S.grid.cat : null);
     const ok = want != null && all.some((c) => String(c.category_id) === String(want));
-    loadGridCat(type, ok ? String(want) : (cs[0] ? String(cs[0].category_id) : ''));
+    loadGridCat(type, ok ? String(want) : hasCont ? '__cont' : (cs[0] ? String(cs[0].category_id) : ''));
     if (ok) setTimeout(() => $(`#gc [data-gcat="${CSS.escape(String(want))}"]`)?.scrollIntoView({ block: 'center' }), 50);
   } catch (e) { $('#gc').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
   $('#gf').oninput = (e) => { S.grid.filter = norm(e.target.value); S.grid.shown = 0; $('#gg').innerHTML = ''; moreGrid(); };
@@ -1062,6 +1123,11 @@ async function loadGridCat(type, catId) {
   const gf = $('#gf'); if (gf) gf.value = '';
   $$('#gc .cat').forEach((b) => b.classList.toggle('on', b.dataset.gcat === String(catId)));
   const gg = $('#gg'); gg.innerHTML = '<div class="center" style="grid-column:1/-1"><div class="spinner"></div></div>';
+  gg.classList.toggle('ccgrid', catId === '__cont');
+  if (catId === '__cont') { // cartões deitados com quanto falta, como na tela inicial
+    S.grid.list = []; gg.innerHTML = S.cont[type].map((x) => contCardHTML(type, x)).join('') || '<div class="empty" style="grid-column:1/-1">Nada por aqui ainda.</div>';
+    fillContArt(gg); return;
+  }
   try {
     let list;
     const idk = TYPES[type].id, imk = TYPES[type].img;
@@ -1160,6 +1226,7 @@ async function viewMoviePage(id) {
   tickClock();
   bindMovie($('.mpage'), m);
   window.scrollTo(0, 0);
+  applyArt('movie', m.name, m.info.tmdb_id || m.info.tmdb, m.back === m.cover, (bd) => { m.back = bd; const e = $('.mp-bd'); if (e) e.style.backgroundImage = `url('${bd}')`; }, $('.mpage .mbody h1'));
   // sugestões: mesma categoria + recentemente adicionados
   const out = $('#msug');
   const same = m.cat ? (await items('movie', m.cat).catch(() => [])).filter((x) => String(x.stream_id) !== String(id)) : [];
@@ -1185,7 +1252,7 @@ async function viewSeries(id) {
   const seasons = Object.keys(eps).sort((a, b) => +a - +b);
   const name = cleanName(info.name || base.name || '');
   const cover = info.cover || base.cover || '';
-  const back = (info.backdrop_path && info.backdrop_path[0]) || cover;
+  let back = (info.backdrop_path && info.backdrop_path[0]) || cover;
   const nEps = seasons.reduce((n, s) => n + (eps[s] || []).length, 0);
   setTitle(name);
   const cont = S.cont.series.find((x) => String(x.id) === String(id));
@@ -1206,6 +1273,7 @@ async function viewSeries(id) {
       <div style="min-width:0"><div class="tabs" id="st">${seasons.map((s) => `<button class="f" data-season="${esc(s)}">Temporada ${esc(s)}</button>`).join('')}</div>
         <h3 id="sh" style="margin:14px 10px;font-size:20px"></h3><div class="eps" id="se"></div></div></section>`;
   tickClock();
+  applyArt('series', name, info.tmdb || info.tmdb_id, back === cover, (bd) => { back = bd; const e = $('.shero .bd'); if (e) e.style.backgroundImage = `url('${bd}')`; }, $('.shero .ct h1'));
 
   const flat = seasons.flatMap((s) => (eps[s] || []).map((e) => ({ ...e, season: s })));
   const epTitle = (e) => (e.title && e.title.replace(name, '').replace(/^[\s\-–:]+/, '')) || 'Episódio ' + e.episode_num;

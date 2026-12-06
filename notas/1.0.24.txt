@@ -1,0 +1,6 @@
+Velox Play / Pulso Play 1.0.24
+- "Continue assistindo" com imagem deitada do filme/série (quando o painel tem a chave do TMDB).
+- "Continuar" aparece primeiro na página de filmes e séries, em cartões deitados.
+- Logo do título na página do filme e da série.
+- Jogos do dia: mostra onde o jogo passa (ex.: ESPN, Max) e acha esses canais na lista.
+Este app é apenas um reprodutor (player): não fornece nem vende conteúdo.
