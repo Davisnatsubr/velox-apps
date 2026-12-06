@@ -83,6 +83,7 @@ class MainActivity : ComponentActivity() {
         val idx = d?.getIntExtra(PlayerActivity.EXTRA_INDEX, 0) ?: 0
         web.evaluateJavascript("window.__appPlayerDone && window.__appPlayerDone($pos, $dur, $ended, $idx)", null)
         web.requestFocus()
+        resizeSoon()
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -421,9 +422,17 @@ class MainActivity : ComponentActivity() {
         fun exit() { runOnUiThread { finish() } }
     }
 
+    /** Volta do player (ou do fundo): a tela pode ter passado um instante "em pé"; reaplica a escala certa. */
+    private fun resizeSoon() {
+        if (!::web.isInitialized) return
+        web.postDelayed({ sendSize() }, 250)
+        web.postDelayed({ sendSize() }, 1200)
+    }
+
     override fun onResume() {
         super.onResume()
         web.onResume()
+        resizeSoon()
         if (BuildConfig.SELF_UPDATE) updater.resumeIfPending()
     }
     override fun onPause() {

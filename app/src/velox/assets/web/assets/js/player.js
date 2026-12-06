@@ -134,6 +134,28 @@ export class Player {
     <div class="kbps"></div><div class="p2pbadge hidden"></div>`;
   }
 
+  /** Painel da tela cheia do ao vivo (como o Spark): logo, nome, qualidade, programa de agora e próximo. */
+  setInfo(info) {
+    this.info = info || null;
+    let el = this.$('.pinfo');
+    if (!el) { this.host.insertAdjacentHTML('beforeend', '<div class="pinfo"></div>'); el = this.$('.pinfo'); }
+    const i = this.info || {}, now = i.now, nx = i.next;
+    const hm = (t) => { const d = new Date(t * 1000); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+    const pct = now ? Math.max(0, Math.min(100, ((Date.now() / 1000 - now.st) / (now.en - now.st)) * 100)) : 0;
+    el.innerHTML = `<div class="pi-head">${i.icon ? `<span class="pi-logo" style="background-image:url('${escH(i.icon)}')"></span>` : ''}
+        <div class="pi-nm"><b>${escH(i.name || this.o.title || '')}</b><small data-pq>Auto</small></div></div>
+      <div class="pi-grid"><div class="pi-now">${now ? `<div class="pi-t"><b>Agora:</b> ${escH(now.title)}</div><div class="pi-bar"><i style="width:${pct}%"></i></div><div class="pi-tm">${hm(now.st)} - ${hm(now.en)}</div>` : '<div class="pi-t muted">Sem guia de programação</div>'}
+        ${nx ? `<div class="pi-next">Próximo: <b>${escH(nx.title)}</b> <span>${hm(nx.st)}</span></div>` : ''}</div>
+        ${now && now.desc ? `<div class="pi-syn"><small>Sinopse</small><p>${escH(now.desc)}</p></div>` : ''}</div>`;
+    this.infoQ();
+  }
+  infoQ() {
+    const q = this.$('.pinfo [data-pq]'); if (!q) return;
+    const h = this.v.videoHeight, k = (this.$('.kbps') || {}).textContent || '';
+    const lv = this.hls && this.hls.autoLevelEnabled === false ? 'Manual' : 'Auto';
+    q.textContent = [lv, h ? h + 'p' : '', (k.match(/\d+\s*kbps/i) || [''])[0]].filter(Boolean).join(' • ');
+  }
+
   miniHTML() {
     return `<video playsinline poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video>${LOADER}
     <div class="p2pbadge hidden"></div>
@@ -207,6 +229,7 @@ export class Player {
       this.closeMenu(); this.wake();
     };
     document.addEventListener('fullscreenchange', this.onFs);
+    this.infoT = setInterval(() => { if (this.host.classList.contains('isfs') && this.info) this.infoQ(); }, 2000);
     this.wake();
   }
 
@@ -615,7 +638,7 @@ export class Player {
 
   destroy() {
     this.token = null;
-    clearTimeout(this.idleT); clearTimeout(this.audT); clearTimeout(this.rsT);
+    clearTimeout(this.idleT); clearTimeout(this.audT); clearTimeout(this.rsT); clearInterval(this.infoT);
     this.teardown();
     document.removeEventListener('fullscreenchange', this.onFs);
     document.documentElement.classList.remove('pfs-open');

@@ -124,7 +124,8 @@ class PlayerActivity : ComponentActivity() {
         resizeIdx = getSharedPreferences("player", Context.MODE_PRIVATE).getInt("resize", 0).coerceIn(0, 2)
 
         val frame = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        view = PlayerView(this).apply {
+        // controles embaixo no modelo do Spark (res/layout/spark_controls.xml)
+        view = (layoutInflater.inflate(R.layout.player_view, frame, false) as PlayerView).apply {
             useController = true
             controllerShowTimeoutMs = 4000
             controllerAutoShow = true
@@ -213,7 +214,9 @@ class PlayerActivity : ComponentActivity() {
             listPanel = lv
         }
 
-        view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v -> top.visibility = v })
+        view.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v -> top.visibility = v; if (v == View.VISIBLE) tickRemaining() })
+        if (live) listOf(androidx.media3.ui.R.id.exo_rew, androidx.media3.ui.R.id.exo_ffwd, androidx.media3.ui.R.id.exo_position, androidx.media3.ui.R.id.exo_progress, R.id.spark_remaining)
+            .forEach { view.findViewById<View>(it)?.visibility = View.GONE }
         setContentView(frame)
         hideSystemBars()
 
@@ -263,6 +266,21 @@ class PlayerActivity : ComponentActivity() {
         isFocusable = true; isClickable = true
         setOnClickListener { onClick() }
         setOnFocusChangeListener { v, f -> (v.background as GradientDrawable).setColor(if (f) 0xAAFFFFFF.toInt() else 0x33FFFFFF); (v as TextView).setTextColor(if (f) Color.BLACK else Color.WHITE) }
+    }
+
+    /** "-01:44:18": quanto falta, ao lado da barra (como no Spark). */
+    private val remainingTick = Runnable { tickRemaining() }
+    private fun tickRemaining() {
+        handler.removeCallbacks(remainingTick)
+        val p = player ?: return
+        val tv = view.findViewById<TextView>(R.id.spark_remaining) ?: return
+        val d = p.duration
+        tv.text = if (d > 0 && d != C.TIME_UNSET) "-" + fmtTime((d - p.currentPosition).coerceAtLeast(0)) else ""
+        if (view.isControllerFullyVisible) handler.postDelayed(remainingTick, 500)
+    }
+    private fun fmtTime(ms: Long): String {
+        val t = ms / 1000; val h = t / 3600; val m = (t % 3600) / 60; val sx = t % 60
+        return if (h > 0) String.format("%02d:%02d:%02d", h, m, sx) else String.format("%02d:%02d", m, sx)
     }
 
     private fun showOsd(t: String) {

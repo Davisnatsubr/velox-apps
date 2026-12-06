@@ -99,7 +99,31 @@ async function items(type, cat) { const l = await xc(T[type].list, cat ? { categ
 const adultQ = () => (S.prefs.adultBlock ? { adult: 1 } : {});
 const loadHome = () => cached('home' + (S.prefs.adultBlock ? 1 : 0), () => api('home', adultQ()));
 const loadNow = (force) => cached('now', () => api('now', { fav: S.favs.live.map((x) => x.id).join(','), ...adultQ() }), force ? 1 : 60000);
-const loadGames = () => (S.cfg.games_on ? cached('games', () => api('games').then((r) => r.games || []), 30000) : Promise.resolve([]));
+const loadGames = () => (S.cfg.games_on ? cached('games', () => api('games').then((r) => (r.need_client ? clientGames(r) : r.games || [])), 30000) : Promise.resolve([]));
+/* O servidor não alcança a fonte de placar (bloqueio do provedor): o próprio app/navegador busca
+   o placar de cada liga, envia ao servidor e ele monta os jogos com os canais da lista. */
+const slimBoard = (j) => ({
+  leagues: (j.leagues || []).slice(0, 1).map((l) => ({ name: l.name, logos: (l.logos || []).slice(0, 1).map((x) => ({ href: x.href })) })),
+  events: (j.events || []).map((e) => ({ id: e.id, date: e.date, status: e.status, competitions: (e.competitions || []).slice(0, 1).map((c) => ({
+    date: c.date, status: c.status,
+    competitors: (c.competitors || []).map((t) => ({ homeAway: t.homeAway, score: t.score, team: t.team && { id: t.team.id, displayName: t.team.displayName, name: t.team.name, abbreviation: t.team.abbreviation, logo: t.team.logo, logos: (t.team.logos || []).slice(0, 1) } })),
+    details: (c.details || []).map((d) => ({ type: d.type && { text: d.type.text }, redCard: d.redCard, yellowCard: d.yellowCard, scoringPlay: d.scoringPlay, ownGoal: d.ownGoal, penaltyKick: d.penaltyKick, clock: d.clock && { displayValue: d.clock.displayValue }, team: d.team && { id: d.team.id }, athletesInvolved: (d.athletesInvolved || []).slice(0, 2).map((a) => ({ displayName: a.displayName, shortName: a.shortName })) })),
+  })) })),
+});
+async function clientGames(r) {
+  const d = new Date(), ymd = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+  const boards = {};
+  await Promise.all((r.leagues || []).map(async (lg) => {
+    try {
+      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 9000);
+      const x = await fetch(r.src + lg + '/scoreboard?lang=pt&region=br&dates=' + ymd, { signal: ctl.signal });
+      clearTimeout(t);
+      if (x.ok) { const j = await x.json(); if (j && j.events && j.events.length) boards[lg] = slimBoard(j); }
+    } catch {}
+  }));
+  if (!Object.keys(boards).length) return r.games || [];
+  try { const y = await api('games', {}, { boards }); return y.games || []; } catch { return r.games || []; }
+}
 const epg = (ids) => api('epg', { ids: ids.join(',') }).then((r) => r.epg || {});
 
 /* ============================== FAVORITOS / PROGRESSO / ESTATÍSTICA ============================== */

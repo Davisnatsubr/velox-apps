@@ -1,5 +1,5 @@
 /* WebPlayer — IPTV (Xtream) + P2P híbrido. Sem dependências de build. */
-import { Player, preloadEngines, IOS } from './player.js?v=0.4.2';
+import { Player, preloadEngines, IOS } from './player.js?v=0.4.3';
 import { I } from './icons.js?v=0.1.7';
 
 /* ============================== ESTADO ============================== */
@@ -139,7 +139,32 @@ async function items(type, catId) {
   }
   return arr;
 }
-const loadGames = (force) => S.cfg.games_on ? cached('games', () => api('games').then((r) => r.games || []), force ? 1 : 60000) : Promise.resolve([]);
+const loadGames = (force) => S.cfg.games_on ? cached('games', () => api('games').then((r) => (r.need_client ? clientGames(r) : r.games || [])), force ? 1 : 60000) : Promise.resolve([]);
+
+/* O servidor não alcança a fonte de placar (bloqueio do provedor): o próprio app/navegador busca
+   o placar de cada liga, envia ao servidor e ele monta os jogos com os canais da lista. */
+const slimBoard = (j) => ({
+  leagues: (j.leagues || []).slice(0, 1).map((l) => ({ name: l.name, logos: (l.logos || []).slice(0, 1).map((x) => ({ href: x.href })) })),
+  events: (j.events || []).map((e) => ({ id: e.id, date: e.date, status: e.status, competitions: (e.competitions || []).slice(0, 1).map((c) => ({
+    date: c.date, status: c.status,
+    competitors: (c.competitors || []).map((t) => ({ homeAway: t.homeAway, score: t.score, team: t.team && { id: t.team.id, displayName: t.team.displayName, name: t.team.name, abbreviation: t.team.abbreviation, logo: t.team.logo, logos: (t.team.logos || []).slice(0, 1) } })),
+    details: (c.details || []).map((d) => ({ type: d.type && { text: d.type.text }, redCard: d.redCard, yellowCard: d.yellowCard, scoringPlay: d.scoringPlay, ownGoal: d.ownGoal, penaltyKick: d.penaltyKick, clock: d.clock && { displayValue: d.clock.displayValue }, team: d.team && { id: d.team.id }, athletesInvolved: (d.athletesInvolved || []).slice(0, 2).map((a) => ({ displayName: a.displayName, shortName: a.shortName })) })),
+  })) })),
+});
+async function clientGames(r) {
+  const d = new Date(), ymd = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+  const boards = {};
+  await Promise.all((r.leagues || []).map(async (lg) => {
+    try {
+      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 9000);
+      const x = await fetch(r.src + lg + '/scoreboard?lang=pt&region=br&dates=' + ymd, { signal: ctl.signal });
+      clearTimeout(t);
+      if (x.ok) { const j = await x.json(); if (j && j.events && j.events.length) boards[lg] = slimBoard(j); }
+    } catch {}
+  }));
+  if (!Object.keys(boards).length) return r.games || [];
+  try { const y = await api('games', {}, { boards }); return y.games || []; } catch { return r.games || []; }
+}
 const loadHome = () => cached('home|' + (S.prefs.adultBlock ? 1 : 0), () => api('home', adultQ()));
 
 async function streamUrl(type, id, ext) {
@@ -476,6 +501,19 @@ function posterHTML(type, it, opts = {}) {
     ${tag ? `<div class="tag">${tag}</div>` : img ? `<div class="title">${esc(cleanName(name))}</div>` : ''}
     ${pr ? `<div class="prog" style="width:${pr}%"></div>` : ''}</button>`;
 }
+/** "Continue assistindo" como no Spark: cartão deitado, quanto falta e a barra de progresso. */
+const hms = (t) => { t = Math.floor(t); const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), x = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
+function contCardHTML(type, x) {
+  const p = S.prog[(type === 'movie' ? 'm' : 'e') + (type === 'movie' ? x.id : x.epId)];
+  const left = p && p.d ? Math.max(0, p.d - p.t) : 0;
+  const lt = left ? 'Faltam ' + (left >= 3600 ? Math.floor(left / 3600) + 'h ' : '') + Math.max(1, Math.round((left % 3600) / 60)) + 'm' : '';
+  const pct = p && p.d ? Math.min(100, (p.t / p.d) * 100) : 0;
+  const sub = type === 'series' && x.season ? `T${x.season} E${x.ep}` : '';
+  return `<button class="ccard f" data-open="${type}" data-id="${esc(x.id)}" title="${esc(x.name)}">
+    <div class="img ${x.bd ? '' : 'pst'}" style="${bg(x.bd || x.icon)}">${x.bd ? '' : `<i style="${bg(x.icon)}"></i>`}
+      ${lt || sub ? `<span class="left">${esc([sub, lt].filter(Boolean).join(' · '))}</span>` : ''}${pct ? `<span class="bar"><i style="width:${pct}%"></i></span>` : ''}</div>
+    <div class="nm">${esc(cleanName(x.name))}</div></button>`;
+}
 function chanTileHTML(x) {
   return `<button class="poster chan-t f" data-open="live" data-id="${esc(x.stream_id ?? x.id)}"><div class="img" style="${bg(x.stream_icon || x.icon)}"></div><div class="title">${esc(x.name)}</div></button>`;
 }
@@ -531,23 +569,28 @@ async function viewHome() {
   app.innerHTML = topbar('home') + `<main class="page"><div class="heroc" id="hero"><div class="center"><div class="spinner"></div></div></div><div id="rows"></div></main>`;
   const rows = $('#rows');
 
-  // no app: imagem própria do app (parada) quando o painel tiver; senão a do site, congelada
-  const tileImg = (x) => (NATIVE && x.app_img ? x.app_img : x.img);
+  // celular (app ou navegador): banner parado. Usa a imagem do app do painel; senão o 1º quadro do GIF (feito no servidor)
+  const STILL = (NATIVE && !/AndroidTV/.test(navigator.userAgent)) || matchMedia('(max-width:700px)').matches;
+  const tileImg = (x) => (STILL ? (NATIVE && x.app_img) || x.still || x.img : x.img);
   const sc = (S.cfg.shortcuts || []).map((x) => { const im = tileImg(x); return `<button class="sctile f" data-hub="${esc(x.id)}" title="${esc(x.name)}" style="${isVid(im) ? '' : bg(im)}">${mediaBG(im)}<span>${im ? '' : esc(x.name)}</span></button>`; }).join('');
-  const cm = S.cont.movie.map((x) => posterHTML('movie', { stream_id: x.id, name: x.name, stream_icon: x.icon }, { noTag: true })).join('');
-  const cs = S.cont.series.map((x) => posterHTML('series', { series_id: x.id, name: x.name, cover: x.icon }, { noTag: true })).join('');
+  const cm = S.cont.movie.map((x) => contCardHTML('movie', x)).join('');
+  const cs = S.cont.series.map((x) => contCardHTML('series', x)).join('');
   S.favs.live.forEach((x) => itemCache.set('live:' + x.id, { stream_id: x.id, name: x.name, stream_icon: x.icon }));
   rows.innerHTML = railHTML('Escolha seu streaming', I.playC, sc) + '<div id="games-row"></div>'
     + railHTML('Continue assistindo', I.clock, cm + cs) + railHTML('Canais favoritos', I.heart, S.favs.live.map(chanTileHTML).join('')) + '<div id="cat-rows"></div>';
 
   // celular e app: atalhos parados (sem vídeo/GIF se mexendo e sem brilho)
-  if (NATIVE || matchMedia('(max-width:700px)').matches) {
+  if (STILL) {
     document.documentElement.classList.add('sc-still');
     $$('.sctile').forEach((t) => {
-      const v = t.querySelector('video'); if (v) { v.removeAttribute('autoplay'); v.removeAttribute('loop'); v.addEventListener('loadeddata', () => v.pause(), { once: true }); v.pause(); }
-      const sc0 = (S.cfg.shortcuts || []).find((x) => x.id === t.dataset.hub);
-      if (sc0 && !(NATIVE && sc0.app_img) && /\.gif(\?|$)/i.test(sc0.img)) { // congela o GIF no primeiro quadro
-        const im = new Image(); if (LOCAL_APP) im.crossOrigin = "anonymous"; im.onload = () => { try { const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0); t.style.backgroundImage = `url('${c.toDataURL()}')`; } catch {} }; im.src = sc0.img;
+      const v = t.querySelector('video'); if (v) { v.removeAttribute('autoplay'); v.removeAttribute('loop'); v.preload = 'auto'; v.addEventListener('loadeddata', () => { v.pause(); v.currentTime = 0.05; }, { once: true }); v.pause(); }
+      const im0 = tileImg((S.cfg.shortcuts || []).find((x) => x.id === t.dataset.hub) || {});
+      if (/\.gif(\?|$)/i.test(im0 || '')) { // GIF sem quadro parado do servidor: congela aqui (pedido separado, para o canvas poder ler)
+        t.style.backgroundImage = 'none';
+        const im = new Image(); im.crossOrigin = 'anonymous';
+        im.onload = () => { try { const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0); t.style.backgroundImage = `url('${c.toDataURL()}')`; } catch { t.style.backgroundImage = `url('${im0}')`; } };
+        im.onerror = () => { t.style.backgroundImage = `url('${im0}')`; };
+        im.src = im0 + (im0.includes('?') ? '&' : '?') + 'still=1';
       }
     });
   } else
@@ -803,7 +846,10 @@ async function selectChannel(it) {
       nativeOpen: NATIVE && !IOS ? () => playFull({ type: 'live', id: S.live.sel.stream_id, name: S.live.sel.name }) : null });
   }
   playLiveIn(S.live.player, it.stream_id, it.name);
-  loadEpg(it.stream_id, $('#epg'), () => S.live.sel && String(S.live.sel.stream_id) === String(it.stream_id));
+  const pl = S.live.player, same = () => S.live.sel && String(S.live.sel.stream_id) === String(it.stream_id);
+  pl.setInfo({ icon: it.stream_icon ? srv(it.stream_icon) : '', name: it.name });
+  // tela cheia mostra o canal, o programa de agora (com a barra) e o próximo, como no Spark
+  loadEpg(it.stream_id, $('#epg'), same).then((ls) => { if (same() && S.live.player === pl && ls) pl.setInfo({ icon: it.stream_icon ? srv(it.stream_icon) : '', name: it.name, now: ls[0] && ls[0].st <= Date.now() / 1000 ? ls[0] : null, next: ls[0] && ls[0].st > Date.now() / 1000 ? ls[0] : ls[1] }); });
 }
 
 /** App Android: abre o canal no player nativo com a lista da categoria; ao voltar, marca o último canal assistido. */
@@ -877,6 +923,7 @@ async function loadEpg(id, el, still) {
     if (!still()) return;
     const now = Date.now() / 1000;
     const list = (r && r.epg_listings || []).filter((p) => +p.stop_timestamp > now);
+    el.__epg = list.map((p) => ({ title: b64(p.title), desc: b64(p.description || ''), st: +p.start_timestamp, en: +p.stop_timestamp }));
     el.innerHTML = list.length ? list.map((p, k) => {
       const st = +p.start_timestamp, en = +p.stop_timestamp;
       const live = st <= now && now < en;
@@ -887,7 +934,8 @@ async function loadEpg(id, el, still) {
         <div class="tm"><span>${hhmm(new Date(st * 1000))} – ${hhmm(new Date(en * 1000))}</span><span>${pct}%</span></div>
         ${k === 0 && p.description ? `<div class="desc">${esc(b64(p.description))}</div>` : ''}</div>`;
     }).join('') : '<div class="placeholder">Sem guia de programação para este canal.</div>';
-  } catch { el.innerHTML = '<div class="placeholder">Guia indisponível.</div>'; }
+    return el.__epg;
+  } catch { el.innerHTML = '<div class="placeholder">Guia indisponível.</div>'; return []; }
 }
 
 /* ============================== JOGOS DO DIA ============================== */
@@ -1064,11 +1112,12 @@ function movieBody(m, inPage) {
   return `<div class="mcover" style="${bg(m.cover)}"></div><div class="mbody">
       <h1>${esc(m.name)}</h1><h2>${esc(info.o_name && info.o_name !== m.name ? info.o_name : m.name)}</h2>
       <div class="btns">
-        <button class="btn f" data-mplay>${I.play} ${prog ? 'Continuar' : 'Assistir'}</button>
+        <button class="btn cta f" data-mplay>${I.play} ${prog ? 'Continuar' : 'Assistir'}</button>
         ${prog ? `<button class="btn f" data-mrestart>${I.reload} Do início</button>` : ''}
         <button class="btn f" data-mfav>${fav ? I.heartF : I.heart} <span>${fav ? 'Favoritado' : 'Favoritar'}</span></button>
         ${inPage ? '' : `<button class="btn f" data-mpage>${I.ext} Ir para o filme</button>`}
       </div>
+      ${prog && prog.d ? `<div class="mprog"><span class="bar"><i style="width:${Math.min(100, (prog.t / prog.d) * 100)}%"></i></span><small>${hms(prog.t)} / ${hms(prog.d)}</small></div>` : ''}
       <div class="minfo">${m.date ? `<span>${I.cal} ${esc(dateBR(m.date))}</span>` : ''}${info.genre ? `<span>${I.clap} ${esc(info.genre)}</span>` : ''}
         ${m.dur ? `<span>${I.clock} ${esc(m.dur)}</span>` : ''}${+info.rating ? `<span>★ ${esc(info.rating)}</span>` : ''}</div>
       ${info.plot || info.description ? `<div class="syn"><small>${I.lines} Sinopse</small><p>${esc(info.plot || info.description)}</p></div>` : ''}
@@ -1078,7 +1127,7 @@ function movieBody(m, inPage) {
 }
 
 function bindMovie(root, m) {
-  const play = (from) => playFull({ type: 'movie', id: m.id, name: m.name, ext: m.ext, startAt: from, icon: m.cover, duration: m.secs });
+  const play = (from) => playFull({ type: 'movie', id: m.id, name: m.name, ext: m.ext, startAt: from, icon: m.cover, bd: m.back !== m.cover ? m.back : '', duration: m.secs });
   root.onclick = (e) => {
     if (e.target.closest('[data-mclose]') || e.target === root.querySelector('.mshade')) return closeModal();
     if (e.target.closest('[data-mplay]')) { const p = S.prog['m' + m.id]; return play(p ? p.t : 0); }
@@ -1152,7 +1201,7 @@ async function viewSeries(id) {
         ${info.plot ? `<div class="syn">${I.lines}<span>${esc(info.plot)}</span></div>` : ''}
       </div></div></section>
     <section class="sbody"><div class="sside">
-        <button class="btn f" id="sp">${cont ? `Continuar T${esc(cont.season)}E${esc(cont.ep)}` : 'Assistir'}</button>
+        <button class="btn cta f" id="sp">${cont ? `Continuar T${esc(cont.season)}E${esc(cont.ep)}` : 'Assistir'}</button>
         <button class="btn f" id="sf" aria-label="Favoritar">${isFav('series', id) ? I.heartF : I.heart}</button></div>
       <div style="min-width:0"><div class="tabs" id="st">${seasons.map((s) => `<button class="f" data-season="${esc(s)}">Temporada ${esc(s)}</button>`).join('')}</div>
         <h3 id="sh" style="margin:14px 10px;font-size:20px"></h3><div class="eps" id="se"></div></div></section>`;
@@ -1177,7 +1226,7 @@ async function viewSeries(id) {
   const playEp = (ep, from) => {
     const idx = flat.findIndex((x) => String(x.id) === String(ep.id));
     const nxt = flat[idx + 1];
-    pushCont('series', { id, name, icon: cover, season: ep.season, ep: ep.episode_num, epId: ep.id });
+    pushCont('series', { id, name, icon: cover, bd: back !== cover ? back : '', season: ep.season, ep: ep.episode_num, epId: ep.id });
     playFull({
       type: 'series', id: ep.id, ext: ep.container_extension || 'mp4', name, duration: (ep.info || {}).duration_secs, sub: `T${ep.season} E${ep.episode_num} - ${epTitle(ep)}`,
       startAt: from ?? (S.prog['e' + ep.id]?.t || 0), next: nxt ? () => playEp(nxt, 0) : null,
@@ -1202,7 +1251,7 @@ let full = null;
 const NATIVE = typeof window.AndroidApp !== 'undefined';
 /* App Android 1.0.12 ou mais novo: o ao vivo abre direto no player nativo (com troca de canais lá dentro) */
 const NATIVE_LIVE = false; // desligado: o ao vivo voltou para a mini tela do site (como antes)
-async function playNative({ type, id, name, sub, ext, startAt = 0, next, icon, episodes, channels, onLive }) {
+async function playNative({ type, id, name, sub, ext, startAt = 0, next, icon, bd, episodes, channels, onLive }) {
   // no iPhone o player nativo é o VLC, que toca TS de qualquer lista
   // player nativo (ExoPlayer/VLC) toca TS direto, que quase todo servidor libera para o ao vivo
   const allowed = ((S.user && S.user.formats) || []).map((f) => String(f).toLowerCase());
@@ -1223,7 +1272,7 @@ async function playNative({ type, id, name, sub, ext, startAt = 0, next, icon, e
       if (isLive && onLive) { onLive(+idx || 0); refreshTitle(); return; }
       if (!isLive && dur > 0) {
         saveProgress(pkey, pos, dur);
-        if (type === 'movie') pushCont('movie', { id, name, icon: icon || (itemCache.get('movie:' + id) || {}).stream_icon });
+        if (type === 'movie') pushCont('movie', { id, name, icon: icon || (itemCache.get('movie:' + id) || {}).stream_icon, bd: bd || '' });
       }
       if (ended && next) { next(); return; }
       if (hadLive && ROUTE.startsWith('#/live') && $('#lp')) selectChannel(hadLive);
@@ -1244,8 +1293,8 @@ window.__appBack = () => {
   return true;
 };
 
-async function playFull({ type, id, name, sub, ext, startAt = 0, next, onClose, icon, episodes, duration }) {
-  if (NATIVE) return playNative({ type, id, name, sub, ext, startAt, next, icon, episodes });
+async function playFull({ type, id, name, sub, ext, startAt = 0, next, onClose, icon, bd, episodes, duration }) {
+  if (NATIVE) return playNative({ type, id, name, sub, ext, startAt, next, icon, bd, episodes });
   if (full) full.destroy();
   if (S.live.player) S.live.player.pause();
   if (S.games.player) S.games.player.pause();
@@ -1262,7 +1311,7 @@ async function playFull({ type, id, name, sub, ext, startAt = 0, next, onClose, 
       if (isLive || Date.now() - lastSave < 8000) return;
       lastSave = Date.now();
       saveProgress(pkey, t, d);
-      if (type === 'movie') pushCont('movie', { id, name, icon: icon || (itemCache.get('movie:' + id) || {}).stream_icon });
+      if (type === 'movie') pushCont('movie', { id, name, icon: icon || (itemCache.get('movie:' + id) || {}).stream_icon, bd: bd || '' });
     },
   });
   full.loading(name);
@@ -1367,8 +1416,12 @@ function viewSettings(rest) {
   const its = [['player', 'Player', I.playC], ['adult', 'Adulto', I.shield], ['info', 'Informações', I.info], ['data', 'Dados', I.db],
     ...(window.AndroidApp ? [['app', 'Aplicativo', I.gear]] : []),
     ['reload', 'Recarregar', I.reload], ['logout', 'Deslogar', I.logout], ['back', 'Retornar', I.back]];
+  // versão da Play Store: quem atualiza é a loja, então "Aplicativo" fica bloqueado (como no Spark)
+  const playApp = (() => { try { return !!window.AndroidApp && !(window.AndroidApp.canUpdate && window.AndroidApp.canUpdate()); } catch { return true; } })();
   app.innerHTML = `<div class="settings"><aside class="sleft"><h2>${I.gear} Configurações</h2>
-    ${its.map(([k, t, ic]) => `<button class="sitem f ${tab === k ? 'on' : ''}" data-st="${k}">${ic}${t}</button>`).join('')}</aside>
+    ${its.map(([k, t, ic]) => (k === 'app' && playApp
+      ? `<button class="sitem f dis" disabled title="Atualizado pela Play Store">${ic}${t}</button>`
+      : `<button class="sitem f ${tab === k ? 'on' : ''}" data-st="${k}">${ic}${t}</button>`)).join('')}</aside>
     <section class="sright" id="sr2"></section></div>`;
   $('.sleft').onclick = async (e) => {
     const b = e.target.closest('[data-st]'); if (!b) return;
@@ -1606,6 +1659,8 @@ function applyTheme(t) {
   const r = document.documentElement.style;
   if (t.acc) r.setProperty('--acc', t.acc);
   if (t.g1 && t.g2) { r.setProperty('--grad', `linear-gradient(90deg,${t.g1} 0%,${t.g2} 100%)`); r.setProperty('--grad-card', `linear-gradient(90deg,${t.g1},${t.g2})`); }
+  // no app, o fundo escuro padrão vira o tom do Spark (menos escuro); cor própria do painel continua valendo
+  if (t.bg && document.documentElement.classList.contains('inapp') && /^#0d0f14$/i.test(t.bg)) t = { ...t, bg: '' };
   if (t.bg) { r.setProperty('--bg', t.bg); document.body.style.background = t.bg; const m = $('meta[name="theme-color"]'); if (m) m.content = t.bg; }
 }
 
