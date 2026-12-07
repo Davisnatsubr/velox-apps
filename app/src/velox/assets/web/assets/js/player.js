@@ -183,7 +183,9 @@ export class Player {
       if (b) { e.stopPropagation(); return this.action(b.dataset.a, b); }
       const mi = e.target.closest('[data-mi]');
       if (mi) return this.menuPick(mi);
-      if (e.target === v || e.target.closest('.pv')) { if (this.menu) return this.closeMenu(); if (!this.mini) this.toggle(); else if (this.host.classList.contains('isfs')) { this.wake(); this.openMenu('opts'); } else this.fullscreen(); }
+      if (e.target === v || e.target.closest('.pv')) {
+        if (this.mini && this.host.classList.contains('isfs')) { if (!this.host.classList.contains('idle')) this.fsHide(); else { this.hideAt = 0; this.wake(); this.openMenu('opts'); } return; }
+        if (this.menu) return this.closeMenu(); if (!this.mini) this.toggle(); else if (this.host.classList.contains('isfs')) { if (this.menu && !this.host.classList.contains('idle')) this.fsHide(); else { this.wake(); this.openMenu('opts'); } } else this.fullscreen(); }
     });
     v.addEventListener('dblclick', () => this.fullscreen());
     const ld = this.$('.pload');
@@ -243,8 +245,11 @@ export class Player {
   setIcon(a, svg) { this.$$(`[data-a="${a}"]`).forEach((b) => (b.innerHTML = svg)); }
 
   wake() {
+    if (this.hideAt && Date.now() - this.hideAt < 400) return; // o mesmo toque que escondeu não pode reabrir
     this.host.classList.remove('idle');
     clearTimeout(this.idleT);
+    // tela cheia do ao vivo (Spark): menu Opções e painel do canal aparecem e somem juntos
+    if (this.mini && this.host.classList.contains('isfs')) { this.idleT = setTimeout(() => this.fsHide(), 6000); return; }
     this.idleT = setTimeout(() => { if (!this.v.paused && !this.menu) this.host.classList.add('idle'); }, this.mini ? 2500 : 3500);
   }
 
@@ -308,12 +313,14 @@ export class Player {
     document.querySelectorAll('.pfs-anc').forEach((e) => e.classList.remove('pfs-anc'));
     if (on) for (let e = this.host.parentElement; e && e !== document.body; e = e.parentElement) e.classList.add('pfs-anc');
     this.host.classList.toggle('pseudofs', on);
+    if (!on) { this.closeMenu(); this.host.classList.remove('idle'); }
     this.host.classList.toggle('isfs', on);
     document.documentElement.classList.toggle('pfs-open', on);
     this.$$('.pfsx').forEach((b) => b.remove());
     if (on) {
       this.host.insertAdjacentHTML('beforeend', `<button class="pfsx f" data-a="full" aria-label="Sair da tela cheia">${I.x || '✕'}</button>`);
       this.$('.pfsx').focus();
+      if (this.mini && this.live) setTimeout(() => { this.wake(); this.openMenu('opts'); }, 60); // entra mostrando menu + painel (somem juntos)
     }
     this.$$('[data-a="full"]:not(.pfsx),[data-a="fs"]').forEach((b) => (b.innerHTML = on ? I.fsx : I.fs));
     this.closeMenu(); this.wake();
@@ -331,7 +338,7 @@ export class Player {
       case 'fs': return this.fullscreen();
       case 'full': return this.fullscreen(); // mesmo vídeo em tela cheia, sem recarregar
       case 'next': return this.o.next && this.o.next();
-      case 'closemenu': return this.closeMenu();
+      case 'closemenu': return this.mini && this.host.classList.contains('isfs') ? this.fsHide() : this.closeMenu();
       case 'retry': return this.src && this.load(this.src);
       case 'edge': return this.goLive();
       case 'subs': case 'audio': case 'quality': case 'aspect': case 'eps': case 'opts': return this.openMenu(a, btn);
@@ -389,6 +396,7 @@ export class Player {
     this.host.appendChild(m); this.menu = m;
     const first = m.querySelector('.on') || m.querySelector('button'); if (first) first.focus();
   }
+  fsHide() { clearTimeout(this.idleT); this.closeMenu(); this.host.classList.add('idle'); this.hideAt = Date.now(); }
   closeMenu() { if (this.menu) { this.menu.remove(); this.menu = null; } }
   menuPick(b) {
     const kind = this.menu.dataset.kind, raw = b.dataset.mi, val = +raw, h = this.hls;

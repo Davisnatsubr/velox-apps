@@ -1,0 +1,4 @@
+Velox Play / Pulso Play 1.0.28
+- Tela cheia do ao vivo: um toque mostra o menu Opções e o painel do canal juntos; outro toque (ou alguns segundos parado) esconde os dois juntos, como o Spark.
+- Logo do canal no painel em fundo escuro (logos brancas não somem mais).
+Este app é apenas um reprodutor (player): não fornece nem vende conteúdo.

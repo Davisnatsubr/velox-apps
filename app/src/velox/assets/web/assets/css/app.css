@@ -920,3 +920,8 @@ html.phoneland .pinfo .pi-logo{width:44px;height:44px}
 html.phoneland .pinfo .pi-now,html.phoneland .pinfo .pi-next,html.phoneland .pinfo .pi-syn{padding:8px 12px}
 html.phoneland .pinfo .pi-syn p{-webkit-line-clamp:2}
 .mini.isfs .menu.fsmenu{overflow-y:auto}
+/* logo do canal no painel em fundo escuro (logos brancas sumiam no círculo branco) */
+.pinfo .pi-logo{border-radius:10px}
+.pinfo .pi-logo img{background:#2a2e38;padding:5px}
+.mini.isfs.idle .pfsx{opacity:0;pointer-events:none}
+.mini.isfs .pfsx{transition:opacity .3s}
