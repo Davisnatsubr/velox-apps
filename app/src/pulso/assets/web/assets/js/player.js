@@ -519,6 +519,7 @@ export class Player {
     if (!probed && this.src && this.src.probe && !/carregar o player|não suporta/i.test(String(msg))) { const src = this.src; src.probe().then((why) => { const p = this.src === src && this.$('.perr p'); if (why && p) p.textContent = why; }).catch(() => {}); }
     this.$('.pload').classList.add('hidden');
     this.$$('.perr').forEach((e) => e.remove());
+    try { window.__onPlayerError && window.__onPlayerError(); } catch {}
     this.host.insertAdjacentHTML('beforeend', `<div class="perr"><div><b>Não foi possível reproduzir</b><p>${escH(msg)}</p>
       <button class="sbtn f" data-a="retry" style="margin-top:6px">Tentar novamente</button></div></div>`);
     const r = this.$('.perr .f'); if (r && !this.mini) r.focus();

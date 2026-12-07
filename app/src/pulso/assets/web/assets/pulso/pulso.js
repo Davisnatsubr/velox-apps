@@ -78,8 +78,19 @@ function showExpired(msg) {
   };
   setTimeout(() => el.querySelector('.pri')?.focus(), 50);
 }
-function checkAccount() { if (S.user) api('refresh_me').then((r) => { if (r && r.user) S.user = r.user; }).catch(() => {}); }
-setInterval(checkAccount, 15 * 60 * 1000);
+/* Proteção: confere a conta no servidor IPTV (vencida, apagada ou bloqueada no painel -> tela de vencido). */
+let lastChk = 0;
+function checkAccount(force) {
+  if (!S.user) return;
+  if (!force && Date.now() - lastChk < 60000) return;
+  lastChk = Date.now();
+  api('refresh_me').then((r) => { if (r && r.user) S.user = r.user; }).catch(() => {});
+}
+setInterval(() => checkAccount(true), 5 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkAccount(); });
+window.addEventListener('hashchange', () => checkAccount());
+window.__appResumed = () => checkAccount(true);
+window.__onPlayerError = () => checkAccount(true);
 
 function cached(key, fn, ttl = 0) {
   const m = S.memo.get(key);
@@ -652,6 +663,7 @@ async function playNative({ type, id, name, sub, ext, startAt = 0, next, onProgr
     const r = await api('url', { type, id, ext: e, native: 1 });
     const abs = srv;
     window.__appPlayerDone = (pos, dur, ended) => {
+      checkAccount(true);
       watching = null;
       if (!live && onProgress && dur > 0) onProgress(pos, dur);
       if (ended && next) { next(); return; }
@@ -767,7 +779,7 @@ addEventListener('resize', fit); fit();
   try { S.cfg = await api('config'); } catch (e) { $('#boot').classList.add('out'); app.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
   if (!S.prefs) { S.prefs = defaultPrefs(); save('prefs'); }
   if (S.cfg.logo) { const fi = $('link[rel="icon"]'); if (fi) { fi.href = srv(S.cfg.logo); fi.removeAttribute('type'); } }
-  try { S.user = (await api('me')).user; setTimeout(checkAccount, 4000); } catch (e) { S.user = null; if (/expirou/i.test(e.message)) setTimeout(() => toast(e.message), 600); }
+  try { S.user = (await api('me')).user; setTimeout(() => checkAccount(true), 4000); } catch (e) { S.user = null; if (/expirou/i.test(e.message)) setTimeout(() => toast(e.message), 600); }
   history.replaceState({ r: ROUTE }, '', URL0);
   await render();
   $('#boot').classList.add('out'); setTimeout(() => $('#boot')?.remove(), 500);

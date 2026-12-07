@@ -603,6 +603,7 @@ export class Player {
   fail(msg) {
     this.$('.pload').classList.add('hidden');
     this.$$('.perr').forEach((e) => e.remove());
+    try { window.__onPlayerError && window.__onPlayerError(); } catch {} // vídeo falhou: confere se a conta venceu
     this.host.insertAdjacentHTML('beforeend', `<div class="perr"><div><b>Não foi possível reproduzir</b><p>${escH(msg)}</p>
       <button class="sbtn f" data-a="retry" style="margin-top:6px">Tentar novamente</button>${this.live && this.o.nativeOpen ? '<button class="sbtn f" data-a="native" style="margin:6px 0 0 8px">Abrir no player do app</button>' : ''}</div></div>`);
     const nb = this.$('.perr [data-a="native"]'); if (nb) nb.onclick = (e) => { e.stopPropagation(); this.o.nativeOpen(); };

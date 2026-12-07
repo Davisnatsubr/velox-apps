@@ -433,6 +433,8 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         web.onResume()
         resizeSoon()
+        // voltou do fundo: confere se a conta ainda está ativa (lista vencida -> tela de vencido)
+        web.postDelayed({ web.evaluateJavascript("window.__appResumed && window.__appResumed()", null) }, 600)
         if (BuildConfig.SELF_UPDATE) updater.resumeIfPending()
     }
     override fun onPause() {

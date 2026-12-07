@@ -1,0 +1,4 @@
+Velox Play / Pulso Play 1.0.26
+- Proteção: lista vencida, apagada ou bloqueada perde o acesso na hora, mesmo com o app aberto
+  (a conta é conferida ao abrir, a cada poucos minutos, ao voltar do fundo e quando um vídeo falha).
+Este app é apenas um reprodutor (player): não fornece nem vende conteúdo.

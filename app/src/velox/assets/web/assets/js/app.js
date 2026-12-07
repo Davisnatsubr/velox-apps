@@ -1,5 +1,5 @@
 /* WebPlayer — IPTV (Xtream) + P2P híbrido. Sem dependências de build. */
-import { Player, preloadEngines, IOS } from './player.js?v=0.4.5';
+import { Player, preloadEngines, IOS } from './player.js?v=0.4.6';
 import { I } from './icons.js?v=0.1.7';
 
 /* ============================== ESTADO ============================== */
@@ -365,8 +365,20 @@ function showExpired(msg) {
   setTimeout(() => el.querySelector('.pri')?.focus(), 50);
 }
 /** Confere no servidor IPTV se a conta continua ativa (ao abrir e a cada 15 min). */
-function checkAccount() { if (S.user) api('refresh_me').then((r) => { if (r && r.user) S.user = r.user; }).catch(() => {}); }
-setInterval(checkAccount, 15 * 60 * 1000);
+/* Proteção: confere a conta no servidor IPTV. Vencida, apagada ou bloqueada no painel -> tela "Usuário não localizado ou Vencido!".
+   Roda ao abrir, a cada 5 min, quando o app volta do fundo, ao trocar de tela e quando um vídeo falha. */
+let lastChk = 0;
+function checkAccount(force) {
+  if (!S.user || DEMO.on) return;
+  if (!force && Date.now() - lastChk < 60000) return;
+  lastChk = Date.now();
+  api('refresh_me').then((r) => { if (r && r.user) S.user = r.user; }).catch(() => {});
+}
+setInterval(() => checkAccount(true), 5 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkAccount(); });
+window.addEventListener('hashchange', () => checkAccount());
+window.__appResumed = () => checkAccount(true);
+window.__onPlayerError = () => checkAccount(true);
 
 /* ============================== DEMONSTRAÇÃO ==============================
    Área sem conta, para quem quer conhecer o app (e para a revisão das lojas).
@@ -1336,6 +1348,7 @@ async function playNative({ type, id, name, sub, ext, startAt = 0, next, icon, b
     if (isLive && !r.url2 && !IOS) { try { const o = await api('url', { type, id, ext: e === 'ts' ? 'm3u8' : 'ts', native: 1 }); r.url2 = o.url; } catch {} }
     const abs = srv;
     window.__appPlayerDone = (pos, dur, ended, idx) => {
+      checkAccount(true);
       watching = null;
       if (isLive && onLive) { onLive(+idx || 0); refreshTitle(); return; }
       if (!isLive && dur > 0) {
