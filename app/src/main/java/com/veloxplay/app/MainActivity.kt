@@ -191,6 +191,7 @@ class MainActivity : ComponentActivity() {
                 customCallback?.onCustomViewHidden()
                 customCallback = null
                 web.requestFocus()
+                resizeSoon() // ao sair da tela cheia o WebView volta a escala para 1 (tudo grande): reaplica
             }
         }
         web.webChromeClient = chrome
@@ -364,6 +365,7 @@ class MainActivity : ComponentActivity() {
             .putExtra(PlayerActivity.EXTRA_URL2, o.optString("url2"))
             .putExtra(PlayerActivity.EXTRA_TITLE, o.optString("title"))
             .putExtra(PlayerActivity.EXTRA_SUB, o.optString("sub"))
+            .putExtra(PlayerActivity.EXTRA_LOGO, o.optString("logo"))
             .putExtra(PlayerActivity.EXTRA_LIVE, o.optBoolean("live"))
             .putExtra(PlayerActivity.EXTRA_START, o.optLong("start"))
             .putExtra(PlayerActivity.EXTRA_EXT, o.optString("ext"))

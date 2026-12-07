@@ -1,0 +1,8 @@
+Velox Play / Pulso Play 1.0.27
+- Logo do filme/série aparece quando pausa (como o Spark).
+- Corrige a tela que ficava toda grande depois de abrir algo em tela cheia.
+- Canais: tela cheia por toque duplo sem travar, logos com iniciais quando a lista não tem logo, canal escolhido em destaque claro.
+- Corrige canais que abriam sem som com o botão de som ligado.
+- Filmes e séries com 7 capas por fileira.
+- Tela de "Usuário não localizado ou Vencido!" parada, sem barra e sem nada rodando por trás.
+Este app é apenas um reprodutor (player): não fornece nem vende conteúdo.

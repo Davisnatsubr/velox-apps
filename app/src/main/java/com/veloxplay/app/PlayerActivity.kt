@@ -70,6 +70,7 @@ class PlayerActivity : ComponentActivity() {
         const val EXTRA_API = "api"
         const val EXTRA_INDEX = "index"
         const val EXTRA_CHANNELS = "channels"
+        const val EXTRA_LOGO = "logo"
         private val RESIZE = intArrayOf(
             AspectRatioFrameLayout.RESIZE_MODE_FIT,
             AspectRatioFrameLayout.RESIZE_MODE_FILL,
@@ -174,6 +175,19 @@ class PlayerActivity : ComponentActivity() {
         aspectBtn = TextView(this).apply { visibility = View.GONE } // o formato agora é o ícone abaixo (o texto aparece como aviso)
         top.addView(iconBtn(androidx.media3.ui.R.drawable.exo_styled_controls_fullscreen_enter, "Formato da tela") { cycleResize() })
         frame.addView(top, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
+        // logo do filme/série que aparece quando pausa (como o Spark)
+        logoView = ImageView(this).apply { visibility = View.GONE; adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_START; alpha = 0f }
+        frame.addView(logoView, FrameLayout.LayoutParams(dp(300), dp(150), Gravity.START or Gravity.CENTER_VERTICAL).apply { leftMargin = dp(48); bottomMargin = dp(40) })
+        intent.getStringExtra(EXTRA_LOGO)?.takeIf { it.startsWith("http") }?.let { u ->
+            Thread {
+                try {
+                    val c = java.net.URL(u).openConnection() as java.net.HttpURLConnection
+                    c.connectTimeout = 6000; c.readTimeout = 8000
+                    val bmp = c.inputStream.use { android.graphics.BitmapFactory.decodeStream(it) }
+                    if (bmp != null) handler.post { logoView?.setImageBitmap(bmp); hasLogo = true; updateLogo() }
+                } catch (_: Exception) {}
+            }.start()
+        }
 
         errorText = TextView(this).apply {
             setTextColor(Color.WHITE); textSize = 18f; gravity = Gravity.CENTER
@@ -266,6 +280,15 @@ class PlayerActivity : ComponentActivity() {
         isFocusable = true; isClickable = true
         setOnClickListener { onClick() }
         setOnFocusChangeListener { v, f -> (v.background as GradientDrawable).setColor(if (f) 0xAAFFFFFF.toInt() else 0x33FFFFFF); (v as TextView).setTextColor(if (f) Color.BLACK else Color.WHITE) }
+    }
+
+    private var logoView: ImageView? = null
+    private var hasLogo = false
+    private fun updateLogo() {
+        val lv = logoView ?: return
+        val show = hasLogo && !live && player?.isPlaying == false && player?.playbackState == Player.STATE_READY
+        if (show && lv.visibility != View.VISIBLE) { lv.visibility = View.VISIBLE; lv.animate().alpha(1f).setDuration(250).start() }
+        else if (!show && lv.visibility == View.VISIBLE) lv.animate().alpha(0f).setDuration(150).withEndAction { lv.visibility = View.GONE }.start()
     }
 
     /** "-01:44:18": quanto falta, ao lado da barra (como no Spark). */
@@ -388,7 +411,9 @@ class PlayerActivity : ComponentActivity() {
         p.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
         p.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) = handleError(error)
+            override fun onIsPlayingChanged(isPlaying: Boolean) { updateLogo() }
             override fun onPlaybackStateChanged(state: Int) {
+                updateLogo()
                 if (state == Player.STATE_READY) { liveRetries = 0; errorText.visibility = View.GONE }
                 if (state == Player.STATE_ENDED && !live) { ended = true; finishWithResult() }
             }

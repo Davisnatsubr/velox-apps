@@ -1,5 +1,5 @@
 /* WebPlayer — IPTV (Xtream) + P2P híbrido. Sem dependências de build. */
-import { Player, preloadEngines, IOS } from './player.js?v=0.4.6';
+import { Player, preloadEngines, IOS } from './player.js?v=0.4.7';
 import { I } from './icons.js?v=0.1.7';
 
 /* ============================== ESTADO ============================== */
@@ -352,7 +352,13 @@ function showExpired(msg) {
   if ($('#expired')) return;
   const el = document.createElement('div'); el.id = 'expired'; el.className = 'expired';
   const logo = `<img src="${esc(S.cfg && S.cfg.logo ? srv(S.cfg.logo) : 'favicon.svg')}" alt="">`;
-  el.innerHTML = `<div class="exbox">${logo}<div class="exbar"><i></i></div><p>${esc(msg || 'Usuário não localizado ou vencido!')}</p>
+  // para tudo que estava rodando por trás (player, banner girando, guia): a tela fica parada, sem se atualizar sozinha
+  try { document.querySelectorAll('video').forEach((v) => { v.pause(); v.removeAttribute('src'); v.load(); }); } catch {}
+  try { if (S.live && S.live.player) S.live.player.destroy(); } catch {}
+  try { const a = $('#app'); if (a) a.innerHTML = ''; } catch {}
+  for (let i = setTimeout(() => {}, 0); i > 0; i--) { clearTimeout(i); clearInterval(i); }
+  const m = /vencid|n[aã]o localizado/i.test(msg || '') || !msg ? 'Usuário não localizado ou Vencido!' : msg;
+  el.innerHTML = `<div class="exbox">${logo}<p>${esc(m)}</p>
     <div class="exacts">${window.AndroidApp && window.AndroidApp.exit ? '<button class="f" data-x="close">Fechar app</button>' : ''}
     <button class="f pri" data-x="reload">Recarregar</button><button class="f red" data-x="out">Sair</button></div></div>`;
   document.body.appendChild(el);
@@ -360,7 +366,7 @@ function showExpired(msg) {
     const b = e.target.closest('[data-x]'); if (!b) return;
     if (b.dataset.x === 'close') { try { window.AndroidApp.exit(); } catch {} }
     else if (b.dataset.x === 'reload') location.reload();
-    else { await api('logout').catch(() => {}); store.set('velox_tok', ''); store.set('velox_rem', ''); el.remove(); S.user = null; go('#/login', true); }
+    else { await api('logout').catch(() => {}); store.set('velox_tok', ''); store.set('velox_rem', ''); location.hash = '#/login'; location.reload(); }
   };
   setTimeout(() => el.querySelector('.pri')?.focus(), 50);
 }
@@ -893,9 +899,19 @@ async function loadLiveCat(catId) {
       <div class="chan ${S.live.sel && String(S.live.sel.stream_id) === String(c.stream_id) ? 'on' : ''}" data-lid="${esc(c.stream_id)}">
         <button class="fav f" data-lfav aria-label="Favoritar">${isFav('live', c.stream_id) ? I.heartF : I.heart}</button>
         <button class="f" style="display:flex;align-items:center;gap:12px;flex:1;min-width:0;text-align:left" data-lplay>
-          <span class="lg" style="${bg(c.stream_icon)}">${c.stream_icon ? '' : 'TV'}</span><span class="nm">${esc(c.name)}</span></button></div>`).join('')
+          ${chanLogo(c)}<span class="nm">${esc(c.name)}</span></button></div>`).join('')
       : `<div class="empty">${catId === '__fav' ? 'Toque no coração de um canal para adicioná-lo aqui.' : 'Nenhum canal nesta categoria.'}</div>`;
   } catch (e) { ll.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+
+/** Logo do canal; sem logo (ou se a imagem não carregar) mostra as iniciais do canal, nunca um quadrado vazio. */
+function chanInitials(n) {
+  const w = String(n || '').replace(/^[^A-Za-zÀ-ú0-9]+/, '').replace(/\b(24h|fhd|uhd|hd|sd|4k|h265|hevc)\b/gi, ' ').trim().split(/\s+/).filter(Boolean);
+  return ((w[0] || 'TV').slice(0, w.length > 1 ? 1 : 3) + (w[1] ? w[1][0] : '')).toUpperCase();
+}
+function chanLogo(c) {
+  const ic = c.stream_icon ? srv(c.stream_icon) : '';
+  return `<span class="lg"><b>${esc(chanInitials(c.name))}</b>${ic ? `<img src="${esc(ic)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}</span>`;
 }
 
 async function selectChannel(it) {
@@ -1359,7 +1375,12 @@ async function playNative({ type, id, name, sub, ext, startAt = 0, next, icon, b
       if (hadLive && ROUTE.startsWith('#/live') && $('#lp')) selectChannel(hadLive);
       refreshTitle();
     };
-    window.AndroidApp.play(JSON.stringify({ url: abs(r.url), url2: abs(r.url2), title: name, sub: sub || '', live: isLive, start: Math.floor((+startAt || 0) * 1000),
+    // logo do título (TMDB) para aparecer quando pausar, como o Spark
+    let logo = '';
+    if (!isLive && S.cfg.art_on) {
+      try { const k = artKey(type === 'movie' ? 'movie' : 'series', name); const a = await Promise.race([artFor([{ type: type === 'movie' ? 'movie' : 'series', name }]), new Promise((ok) => setTimeout(() => ok({}), 1500))]); logo = ((a || {})[k] || ART[k] || {}).logo || ''; } catch {}
+    }
+    window.AndroidApp.play(JSON.stringify({ url: abs(r.url), url2: abs(r.url2), title: name, sub: sub || '', live: isLive, start: Math.floor((+startAt || 0) * 1000), logo,
       // lista de canais: o player troca de canal sozinho (cima/baixo no controle, ou a lista na tela)
       ext: e, api: srv('api.php'), channels: channels ? channels.list : undefined, index: channels ? channels.index : 0 }));
   } catch (err) { toast(err.message); }

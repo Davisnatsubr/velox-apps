@@ -898,3 +898,25 @@ html.phoneland .pinfo .pi-nm b{font-size:20px}
 .mini.isfs .menu.fsmenu button.orow{padding:11px 12px;margin-bottom:6px;font-size:15px;gap:12px}
 .mini.isfs .menu.fsmenu button.orow svg{width:18px;height:18px}
 .mini.isfs .menu.fsmenu button.orow{padding:8px 12px;margin-bottom:5px;font-size:14px}
+/* logo do canal com as iniciais por baixo (aparecem se não houver logo ou se ela não carregar) */
+.chan .lg{position:relative;overflow:hidden;background:#2a2e38}
+.chan .lg b{font-size:13px;font-weight:800;color:#c6cad6;letter-spacing:.5px}
+.chan .lg img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:3px;background:#2a2e38}
+.chan.on .lg b{color:#fff}
+/* app: 7 capas por fileira, como o Spark (capas maiores) */
+html.inapp .vodgrid .grid:not(.ccgrid),html.inapp #gg:not(.ccgrid){grid-template-columns:repeat(7,minmax(0,1fr));gap:14px}
+/* canal escolhido: faixa clara com texto escuro, como o Spark */
+html.inapp .chan.on{background:#e7e8ec}
+html.inapp .chan.on .nm{color:#15171c}
+html.inapp .chan.on .fav{color:#15171c}
+html.inapp .chan.on .lg,html.inapp .chan.on .lg img{background:#cfd2da}
+html.inapp .chan.on .lg b{color:#30343e}
+.pinfo .pi-logo{position:relative;overflow:hidden}
+.pinfo .pi-logo img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:6px;background:#fff}
+/* celular: painel mais baixo e menu sem ser cortado */
+html.phoneland .mini.isfs .pinfo{padding:10px 14px 12px}
+html.phoneland .pinfo .pi-head{margin-bottom:8px}
+html.phoneland .pinfo .pi-logo{width:44px;height:44px}
+html.phoneland .pinfo .pi-now,html.phoneland .pinfo .pi-next,html.phoneland .pinfo .pi-syn{padding:8px 12px}
+html.phoneland .pinfo .pi-syn p{-webkit-line-clamp:2}
+.mini.isfs .menu.fsmenu{overflow-y:auto}

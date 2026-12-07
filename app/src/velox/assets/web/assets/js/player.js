@@ -143,7 +143,8 @@ export class Player {
     const hm = (t) => { const d = new Date(t * 1000); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
     const pct = now ? Math.max(0, Math.min(100, ((Date.now() / 1000 - now.st) / (now.en - now.st)) * 100)) : 0;
     const nm = i.name || this.o.title || '';
-    el.innerHTML = `<div class="pi-head"><span class="pi-logo ${i.icon ? '' : 'none'}" ${i.icon ? `style="background-image:url('${escH(i.icon)}')"` : ''}>${i.icon ? '' : escH(nm.replace(/[^A-Za-zÀ-ú0-9]/g, '').slice(0, 2).toUpperCase())}</span>
+    const ini = escH(nm.replace(/^[^A-Za-zÀ-ú0-9]+/, '').split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('').toUpperCase() || 'TV');
+    el.innerHTML = `<div class="pi-head"><span class="pi-logo none">${ini}${i.icon ? `<img src="${escH(i.icon)}" alt="" onerror="this.remove()">` : ''}</span>
         <div class="pi-nm"><b>${escH(nm)}</b><small data-pq>Auto</small></div><div class="pi-badges"><span data-pb1>Auto</span><span data-pb2 hidden></span></div></div>
       <div class="pi-grid"><div class="pi-left">
           <div class="pi-now">${now ? `<div class="pi-t">${I.clap || ''}<span><b>Agora:</b> ${escH(now.title)}</span></div><div class="pi-bar"><i style="width:${pct}%"></i></div><div class="pi-tm">${I.clock || ''}<span>${hm(now.st)} - ${hm(now.en)}</span></div>` : `<div class="pi-t muted">Sem guia de programação para este canal</div>`}</div>
@@ -187,7 +188,7 @@ export class Player {
     v.addEventListener('dblclick', () => this.fullscreen());
     const ld = this.$('.pload');
     v.addEventListener('waiting', () => ld.classList.remove('hidden'));
-    v.addEventListener('playing', () => { ld.classList.add('hidden'); this.retries = 0; });
+    v.addEventListener('playing', () => { ld.classList.add('hidden'); this.retries = 0; this.fixAudio(); });
     v.addEventListener('canplay', () => ld.classList.add('hidden'));
     v.addEventListener('play', () => this.setIcon('play', I.pause));
     v.addEventListener('pause', () => { this.setIcon('play', I.play); this.wake(); });
@@ -282,6 +283,12 @@ export class Player {
     this.v.src = this.src.remux + '&ss=' + this.offset;
     this.autoplay();
   }
+  /** Volta o som que o navegador tirou sozinho, assim que der (e reaplica o estado do botão no vídeo). */
+  fixAudio() {
+    if (this.autoMuted && navigator.userActivation && navigator.userActivation.hasBeenActive) { this.autoMuted = false; this.v.muted = false; }
+    if (!this.v.muted) { const vol = this.v.volume || 0.6; this.v.volume = Math.max(0.01, vol - 0.01); this.v.volume = vol; }
+    this.setIcon('mute', this.v.muted || this.v.volume === 0 ? I.mute : I.vol);
+  }
   toggle() { if (this.v.paused) this.v.play().catch(() => {}); else this.v.pause(); }
   fullscreen() {
     // o mesmo vídeo cresce para a tela toda, sem recarregar (navegador, app Android e iPhone)
@@ -290,7 +297,8 @@ export class Player {
     const el = this.mini ? this.host : document.documentElement;
     const req = el.requestFullscreen || el.webkitRequestFullscreen;
     // iPhone não deixa um bloco da página ir para tela cheia: usa a "tela cheia" da própria página
-    if (!req || /iPhone|iPod/.test(navigator.userAgent)) { this.pseudoFs(true); return; }
+    // no app também: a tela cheia "de verdade" do WebView fazia a página voltar grande ao sair
+    if (!req || /iPhone|iPod|VeloxApp/.test(navigator.userAgent)) { this.pseudoFs(true); return; }
     const r = req.call(el); if (r && r.catch) r.catch(() => this.pseudoFs(true));
   }
 
@@ -319,7 +327,7 @@ export class Player {
       case 'play': return this.toggle();
       case 'rew': return this.seekTo(this.curTime() - 10);
       case 'fwd': return this.seekTo(this.curTime() + 10);
-      case 'mute': this.v.muted = !this.v.muted; if (!this.v.muted && this.v.volume === 0) this.v.volume = 0.6; return;
+      case 'mute': this.autoMuted = false; this.v.muted = !this.v.muted; if (!this.v.muted && this.v.volume === 0) this.v.volume = 0.6; return;
       case 'fs': return this.fullscreen();
       case 'full': return this.fullscreen(); // mesmo vídeo em tela cheia, sem recarregar
       case 'next': return this.o.next && this.o.next();
@@ -370,7 +378,12 @@ export class Player {
         + (this.host.classList.contains('isfs') ? `<div class="mfoot"><button class="f" data-a="closemenu">${I.back} Fechar</button><button class="f" data-a="full">${I.fsx} Sair</button></div>` : '')
       : `<h4>${title}</h4>` + (opts.length ? opts.map((o) => `<button class="f ${o.on ? 'on' : ''}" data-mi="${o.v}">${escH(o.t)}</button>`).join('') : `<div style="padding:8px 12px;color:#9097ab">Nenhuma opção neste conteúdo</div>`);
     m.classList.toggle('opts', kind === 'opts');
-    if (this.mini && this.host.classList.contains('isfs')) { m.classList.add('fsmenu'); } // tela cheia: no canto de cima, como o Spark
+    if (this.mini && this.host.classList.contains('isfs')) { // tela cheia: no canto de cima, como o Spark, sem passar por cima do painel do canal
+      m.classList.add('fsmenu');
+      const pi = this.$('.pinfo'), hb = this.host.getBoundingClientRect();
+      const lim = pi && pi.offsetParent ? pi.getBoundingClientRect().top - hb.top - 74 - 12 : hb.height - 74 - 20;
+      m.style.maxHeight = Math.max(150, lim) + 'px';
+    }
     else if (this.mini || this.live) { m.style.top = 'auto'; m.style.bottom = this.mini && !document.fullscreenElement ? '60px' : '96px'; m.style.right = '12px'; }
     else if (kind === 'eps') { m.style.top = 'auto'; m.style.bottom = '110px'; m.style.right = '110px'; }
     this.host.appendChild(m); this.menu = m;
@@ -442,7 +455,12 @@ export class Player {
   }
 
   autoplay() {
-    this.v.play().catch(() => { this.v.muted = true; this.v.play().catch(() => this.$('.pload').classList.add('hidden')); });
+    // só tira o som quando o navegador bloqueia som automático (NotAllowedError). Troca de rota/canal gera "AbortError",
+    // que antes deixava o canal mudo com o botão de som aparecendo ligado.
+    this.v.play().catch((e) => {
+      if (!e || e.name !== 'NotAllowedError' || /VeloxApp/.test(navigator.userAgent)) return;
+      this.autoMuted = true; this.v.muted = true; this.v.play().catch(() => this.$('.pload').classList.add('hidden'));
+    });
   }
 
   async loadHls(src, token) {
