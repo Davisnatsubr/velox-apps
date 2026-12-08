@@ -984,3 +984,19 @@ html.inapp .login .box .input svg{width:26px;height:26px}
 html.inapp .login .btn-white{height:78px;font-size:26px}
 html.inapp .login .lhint{font-size:16px}
 html.inapp .login .foot{font-size:17px}
+/* login: proporções medidas no Spark (tela de 1216px -> nossa tela de 1560px) */
+html.inapp .login{grid-template-columns:1fr 33%}
+html.inapp .login .hero{padding:3vh 38px;justify-content:center}
+html.inapp .login .hero h1{font-size:40px;margin-bottom:10px}
+html.inapp .login .hero p{font-size:18px;max-width:none;margin-bottom:12px}
+html.inapp .login .hero .lrules{font-size:18px;line-height:1.6;padding-left:52px;margin-bottom:10px}
+html.inapp .login .hero .lterms{font-size:15px!important;max-width:610px;margin-bottom:14px!important}
+html.inapp .login .box{margin:80px 36px 60px 0;padding:22px 22px 30px}
+html.inapp .login .box>div:first-child svg,html.inapp .login .box>div:first-child img{height:115px!important}
+html.inapp .login .box label{font-size:14px;margin:10px 0 8px}
+html.inapp .login .box .input,html.inapp .login .box input{height:54px;font-size:20px}
+html.inapp .login .box .input svg{width:18px;height:18px}
+html.inapp .login .btn-white{height:56px;font-size:18px;margin:22px auto 0;width:94%}
+html.inapp .login .lhint{font-size:13px;margin-top:22px}
+html.inapp .login .foot{font-size:16px}
+html.inapp .login .demobtn{font-size:17px;padding:13px 24px;margin-top:16px}
