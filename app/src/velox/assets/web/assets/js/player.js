@@ -196,6 +196,7 @@ export class Player {
     v.addEventListener('play', () => this.setIcon('play', I.pause));
     v.addEventListener('pause', () => { this.setIcon('play', I.play); this.wake(); });
     v.addEventListener('volumechange', () => {
+      if (this.quietMute) return; // religar automático do som: não pisca o botão nem salva "mudo"
       this.setIcon('mute', v.muted || v.volume === 0 ? I.mute : I.vol);
       const r = this.$('.vol'); if (r) r.value = v.muted ? 0 : v.volume;
       try { localStorage.setItem('wp_vol', v.volume); localStorage.setItem('wp_muted', v.muted ? '1' : '0'); } catch {}
@@ -229,7 +230,8 @@ export class Player {
       sk.addEventListener('pointerup', () => { drag = false; });
     }
 
-    this.onMove = () => this.wake();
+    // tela cheia do ao vivo: só o TOQUE mostra/esconde (o "encostar o dedo" mostrava e o toque escondia na hora)
+    this.onMove = () => { if (this.mini && this.host.classList.contains('isfs')) return; this.wake(); };
     this.host.addEventListener('mousemove', this.onMove);
     this.host.addEventListener('touchstart', this.onMove, { passive: true });
     this.onFs = () => {
@@ -292,6 +294,12 @@ export class Player {
   /** Volta o som que o navegador tirou sozinho, assim que der (e reaplica o estado do botão no vídeo). */
   fixAudio() {
     if (this.autoMuted && navigator.userActivation && navigator.userActivation.hasBeenActive) { this.autoMuted = false; this.v.muted = false; }
+    // Android/WebView às vezes começa o canal sem som com o som ligado (o áudio chega depois da imagem).
+    // Desligar e ligar o som de novo, sozinho, faz o áudio voltar — o mesmo que o usuário fazia na mão.
+    if (!this.v.muted && this.audioKick !== this.token) {
+      this.audioKick = this.token; const v = this.v, tk = this.token;
+      [300, 1800].forEach((ms) => setTimeout(() => { if (this.token !== tk || v.muted || this.v !== v) return; this.quietMute = true; v.muted = true; setTimeout(() => { v.muted = false; this.quietMute = false; }, 60); }, ms));
+    }
     if (!this.v.muted) { const vol = this.v.volume || 0.6; this.v.volume = Math.max(0.01, vol - 0.01); this.v.volume = vol; }
     this.setIcon('mute', this.v.muted || this.v.volume === 0 ? I.mute : I.vol);
   }

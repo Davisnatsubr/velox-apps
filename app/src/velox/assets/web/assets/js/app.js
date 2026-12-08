@@ -1,5 +1,5 @@
 /* WebPlayer — IPTV (Xtream) + P2P híbrido. Sem dependências de build. */
-import { Player, preloadEngines, IOS } from './player.js?v=0.4.9';
+import { Player, preloadEngines, IOS } from './player.js?v=0.5.0';
 import { I } from './icons.js?v=0.1.7';
 
 /* ============================== ESTADO ============================== */
@@ -92,7 +92,7 @@ const store = { get: (k) => { try { return localStorage.getItem(k) || ''; } catc
 const srv = (u) => (u ? new URL(u, API_BASE || location.href).href : '');
 window.__apiBase = API_BASE;
 
-async function api(action, params = {}, body) {
+async function api(action, params = {}, body, quiet) {
   const qs = new URLSearchParams({ action, ...params });
   const headers = body ? { 'Content-Type': 'application/json' } : {};
   if (LOCAL_APP) { headers['X-Velox-App'] = '1'; const t = store.get('velox_tok'), m = store.get('velox_rem'); if (t) headers['X-App-Token'] = t; if (m) headers['X-App-Remember'] = m; }
@@ -101,7 +101,8 @@ async function api(action, params = {}, body) {
     : { headers, credentials: 'same-origin' });
   if (LOCAL_APP) { const t = r.headers.get('X-App-Token'), m = r.headers.get('X-App-Remember'); if (t) store.set('velox_tok', t); if (m) store.set('velox_rem', m); }
   let j = null; try { j = await r.json(); } catch {}
-  if (j && j.expired && action !== 'login') { S.user = null; showExpired(j.error); throw new Error(j.error); }
+  if (j && j.expired && action !== 'login') { const er = Object.assign(new Error(j.error), { expired: true }); if (quiet) throw er; S.user = null; showExpired(j.error); throw er; }
+  if (quiet && !r.ok) throw new Error(j?.error || `Erro ${r.status}`);
   if (r.status === 401 && action !== 'login') { S.user = null; go('#/login', true); throw new Error(j?.error || 'Sessão expirada'); }
   if (!r.ok) throw new Error(j?.error || `Erro ${r.status}`);
   return j;
@@ -277,12 +278,17 @@ function viewLogin() {
   setTitle('Entrar');
   app.innerHTML = `
   <div class="login ${S.cfg.theme && S.cfg.theme.login_bg ? 'hasbg' : ''}" style="${S.cfg.theme && S.cfg.theme.login_bg ? `background:linear-gradient(90deg,rgba(0,0,0,.75),rgba(0,0,0,.35)),url('${esc(S.cfg.theme.login_bg)}')` : ''}">
-    <div class="hero"><h1>${esc(S.cfg.app_name)}</h1><p>${esc(S.cfg.slogan)}</p>${S.cfg.demo ? '<button type="button" class="demobtn f" id="ldemo">Demo</button>' : ''}</div>
+    <div class="hero"><h1>${esc(S.cfg.app_name)}</h1><p>${esc(S.cfg.slogan || 'Aplicativo de reprodução para celular e TV. Use suas próprias listas e fontes legais.')}</p>
+      <ul class="lrules"><li>Não fornecemos, hospedamos nem agregamos conteúdo.</li><li>Use apenas listas e conteúdos que você tem direito de acessar.</li>
+        <li>Controle remoto: setas para mover, OK para selecionar, Voltar para retornar.</li></ul>
+      <p class="lterms">Ao continuar, você concorda com os Termos de Uso e em não usar o app para acessar material ilegal ou protegido sem autorização.</p>
+      ${S.cfg.demo ? '<button type="button" class="demobtn f" id="ldemo">Demo</button>' : ''}</div>
     <form class="box" id="lf" autocomplete="on">
       <div style="text-align:center">${logoHTML('logo-big')}</div>
       <div class="field"><label for="lu">Usuário</label><div class="input">${I.user}<input id="lu" class="f" name="username" autocomplete="username" required></div></div>
       <div class="field"><label for="lp">Senha</label><div class="input">${I.lock}<input id="lp" class="f" name="password" type="password" autocomplete="current-password" required></div></div>
       <button class="btn-white f" id="lb">Entrar</button>
+      <div class="lhint"><span>✓ editar</span><span>↵ entrar</span><span>${I.back} voltar</span></div>
       <div class="err" id="le"></div>
     </form>
     <div class="foot"><span>Device key: <b>${esc(deviceKey())}</b></span><span>Versão: <b>${esc(S.cfg.version || '')}</b></span></div>
@@ -348,24 +354,41 @@ function loginKeyboard() {
 }
 
 /* Lista vencida ou usuário apagado no servidor (como no Spark): tela própria com Fechar app / Recarregar / Sair. */
+const apiRaw = (action) => api(action, {}, undefined, true); // sem abrir telas (a tela de vencido usa para conferir de novo)
 function showExpired(msg) {
-  if ($('#expired')) return;
-  const el = document.createElement('div'); el.id = 'expired'; el.className = 'expired';
+  let el = $('#expired');
+  const m = /vencid|n[aã]o localizado/i.test(msg || '') || !msg ? 'Usuário não localizado ou Vencido!' : msg;
+  if (el) { el.querySelector('p').textContent = m; return; }
+  el = document.createElement('div'); el.id = 'expired'; el.className = 'expired';
   const logo = `<img src="${esc(S.cfg && S.cfg.logo ? srv(S.cfg.logo) : 'favicon.svg')}" alt="">`;
-  // para tudo que estava rodando por trás (player, banner girando, guia): a tela fica parada, sem se atualizar sozinha
+  // para tudo que estava rodando por trás (player, banner girando, guia)
   try { document.querySelectorAll('video').forEach((v) => { v.pause(); v.removeAttribute('src'); v.load(); }); } catch {}
   try { if (S.live && S.live.player) S.live.player.destroy(); } catch {}
   try { const a = $('#app'); if (a) a.innerHTML = ''; } catch {}
-  for (let i = setTimeout(() => {}, 0); i > 0; i--) { clearTimeout(i); clearInterval(i); }
-  const m = /vencid|n[aã]o localizado/i.test(msg || '') || !msg ? 'Usuário não localizado ou Vencido!' : msg;
-  el.innerHTML = `<div class="exbox">${logo}<p>${esc(m)}</p>
-    <div class="exacts">${window.AndroidApp && window.AndroidApp.exit ? '<button class="f" data-x="close">Fechar app</button>' : ''}
+  try { splashOut(); } catch {}
+  // como o Spark: logo, barra, aviso e os 3 botões. O login continua guardado: "Recarregar" confere de novo
+  el.innerHTML = `<div class="exbox">${logo}<div class="exbar"><i></i></div><p>${esc(m)}</p>
+    <div class="exacts">${window.AndroidApp && window.AndroidApp.exit ? '<button class="f" data-x="close">Fechar App</button>' : ''}
     <button class="f pri" data-x="reload">Recarregar</button><button class="f red" data-x="out">Sair</button></div></div>`;
   document.body.appendChild(el);
+  const p = el.querySelector('p'), acts = el.querySelector('.exacts');
+  const verify = async () => {
+    el.classList.add('checking'); acts.hidden = true; p.innerHTML = 'Verificando sua conta<em><b>•</b><b>•</b><b>•</b></em>';
+    const t0 = Date.now();
+    let res = 'denied', txt = m;
+    for (let i = 0; i < 4; i++) { // servidor fora do ar: continua tentando por alguns segundos antes de desistir
+      try { await apiRaw('refresh_me'); res = 'ok'; break; }
+      catch (e) { if (e.expired) { res = 'denied'; txt = e.message; break; } res = 'neterr'; txt = 'Servidor não respondeu. Tente de novo em instantes.'; await new Promise((ok) => setTimeout(ok, 2500)); }
+    }
+    await new Promise((ok) => setTimeout(ok, Math.max(0, 1600 - (Date.now() - t0))));
+    if (res === 'ok') { location.hash = '#/home'; location.reload(); return; }
+    el.classList.remove('checking'); acts.hidden = false; p.textContent = /vencid|n[aã]o localizado/i.test(txt) ? 'Usuário não localizado ou Vencido!' : txt;
+    el.querySelector('.pri')?.focus();
+  };
   el.onclick = async (e) => {
     const b = e.target.closest('[data-x]'); if (!b) return;
     if (b.dataset.x === 'close') { try { window.AndroidApp.exit(); } catch {} }
-    else if (b.dataset.x === 'reload') location.reload();
+    else if (b.dataset.x === 'reload') verify();
     else { await api('logout').catch(() => {}); store.set('velox_tok', ''); store.set('velox_rem', ''); location.hash = '#/login'; location.reload(); }
   };
   setTimeout(() => el.querySelector('.pri')?.focus(), 50);

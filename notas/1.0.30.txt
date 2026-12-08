@@ -1,0 +1,6 @@
+Velox Play / Pulso Play 1.0.30
+- Tela de vencido no modelo do Spark (logo grande, barra, Fechar App / Recarregar / Sair). O login fica guardado: Recarregar mostra "Verificando sua conta..." e entra sozinho se a lista foi renovada.
+- Login no modelo do Spark.
+- Ao vivo: religa o som sozinho quando o canal começa mudo com o som ligado.
+- Tela cheia: um toque mostra o menu e o painel (não precisa mais segurar).
+Este app é apenas um reprodutor (player): não fornece nem vende conteúdo.
