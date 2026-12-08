@@ -187,7 +187,8 @@ export class Player {
         if (this.mini && this.host.classList.contains('isfs')) { if (!this.host.classList.contains('idle')) this.fsHide(); else { this.hideAt = 0; this.wake(); this.openMenu('opts'); } return; }
         if (this.menu) return this.closeMenu(); if (!this.mini) this.toggle(); else if (this.host.classList.contains('isfs')) { if (this.menu && !this.host.classList.contains('idle')) this.fsHide(); else { this.wake(); this.openMenu('opts'); } } else this.fullscreen(); }
     });
-    v.addEventListener('dblclick', () => this.fullscreen());
+    // toque duplo só ENTRA na tela cheia; já em tela cheia, dois toques rápidos (mostrar/esconder o menu) não podem tirar dela
+    v.addEventListener('dblclick', () => { if (!this.host.classList.contains('isfs')) this.fullscreen(); });
     const ld = this.$('.pload');
     v.addEventListener('waiting', () => ld.classList.remove('hidden'));
     v.addEventListener('playing', () => { ld.classList.add('hidden'); this.retries = 0; this.fixAudio(); });
@@ -482,8 +483,9 @@ export class Player {
     }
     let Ctor = Hls;
     const cfg = {
-      enableWorker: true, backBufferLength: this.live ? 20 : 60, maxBufferLength: this.live ? 20 : 45,
-      liveSyncDurationCount: 3, startFragPrefetch: true, abrEwmaDefaultEstimate: 2500000, startPosition: src.startAt > 5 ? src.startAt : -1,
+      enableWorker: true, backBufferLength: this.live ? 30 : 60, maxBufferLength: this.live ? 30 : 45,
+      liveSyncDurationCount: 3, liveMaxLatencyDurationCount: Infinity, maxLiveSyncPlaybackRate: 1, // nunca adianta/pula o ao vivo sozinho
+      nudgeMaxRetry: 6, startFragPrefetch: true, abrEwmaDefaultEstimate: 2500000, startPosition: src.startAt > 5 ? src.startAt : -1,
       manifestLoadingMaxRetry: 3, levelLoadingMaxRetry: 4, fragLoadingMaxRetry: 6,
     };
     // ao vivo testando caminhos: desiste rápido deste para tentar o próximo (TS, pelo servidor do site...)
@@ -550,7 +552,10 @@ export class Player {
     if (token !== this.token) return;
     if (!mpegts.getFeatureList().mseLivePlayback) throw new Error('Este navegador não suporta MPEG-TS. Use HLS nas configurações.');
     const p = (this.ts = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: new URL(src.url, location.href).href },
-      { enableWorker: true, liveBufferLatencyChasing: true, liveBufferLatencyMaxLatency: 6, lazyLoad: false }));
+      // sem "perseguir" o ao vivo: antes, quando juntava mais de 6s de vídeo, o player pulava para frente sozinho.
+      // Buffer maior e limpeza automática = imagem contínua (como o Spark). Para ir ao ponto mais recente: "Ao vivo (sem delay)".
+      { enableWorker: true, liveBufferLatencyChasing: false, liveSync: false, enableStashBuffer: true, stashInitialSize: 512 * 1024,
+        autoCleanupSourceBuffer: true, autoCleanupMaxBackwardDuration: 60, autoCleanupMinBackwardDuration: 30, lazyLoad: false }));
     p.on(mpegts.Events.ERROR, () => {
       if (this.retries === 0 && this.tryUrl2()) return;
       if (this.retries++ < (this.src && this.src.routes ? 1 : 3)) setTimeout(() => this.ts === p && this.load(this.src), 2000);

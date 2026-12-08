@@ -417,7 +417,7 @@ export class Player {
     let Ctor = Hls;
     const cfg = {
       enableWorker: true, backBufferLength: this.live ? 20 : 60, maxBufferLength: this.live ? 20 : 45,
-      liveSyncDurationCount: 3, startFragPrefetch: true, abrEwmaDefaultEstimate: 2500000, startPosition: src.startAt > 5 ? src.startAt : -1,
+      liveSyncDurationCount: 3, liveMaxLatencyDurationCount: Infinity, maxLiveSyncPlaybackRate: 1, startFragPrefetch: true, abrEwmaDefaultEstimate: 2500000, startPosition: src.startAt > 5 ? src.startAt : -1,
       manifestLoadingMaxRetry: 3, levelLoadingMaxRetry: 4, fragLoadingMaxRetry: 6,
     };
     if (src.p2p) {
@@ -474,7 +474,8 @@ export class Player {
     if (token !== this.token) return;
     if (!mpegts.getFeatureList().mseLivePlayback) throw new Error('Este navegador não suporta MPEG-TS. Use HLS nas configurações.');
     const p = (this.ts = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: new URL(src.url, location.href).href },
-      { enableWorker: true, liveBufferLatencyChasing: true, liveBufferLatencyMaxLatency: 6, lazyLoad: false }));
+      { enableWorker: true, liveBufferLatencyChasing: false, liveSync: false, enableStashBuffer: true, stashInitialSize: 512 * 1024,
+        autoCleanupSourceBuffer: true, autoCleanupMaxBackwardDuration: 60, autoCleanupMinBackwardDuration: 30, lazyLoad: false }));
     p.on(mpegts.Events.ERROR, () => {
       if (this.retries === 0 && this.tryUrl2()) return;
       if (this.retries++ < 3) setTimeout(() => this.ts === p && this.load(this.src), 2000);

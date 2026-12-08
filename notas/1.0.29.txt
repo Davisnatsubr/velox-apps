@@ -1,0 +1,4 @@
+Velox Play / Pulso Play 1.0.29
+- Ao vivo não pula mais para frente sozinho (o player tentava alcançar o ponto mais recente e saltava). Imagem contínua; para ir ao mais recente use "Ao vivo (sem delay)".
+- Tela cheia: tocar duas vezes rápido não tira mais da tela cheia.
+Este app é apenas um reprodutor (player): não fornece nem vende conteúdo.
