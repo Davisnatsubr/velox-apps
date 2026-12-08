@@ -1,5 +1,5 @@
 /* WebPlayer — IPTV (Xtream) + P2P híbrido. Sem dependências de build. */
-import { Player, preloadEngines, IOS } from './player.js?v=0.5.0';
+import { Player, preloadEngines, IOS } from './player.js?v=0.5.1';
 import { I } from './icons.js?v=0.1.7';
 
 /* ============================== ESTADO ============================== */
@@ -288,7 +288,7 @@ function viewLogin() {
       <div class="field"><label for="lu">Usuário</label><div class="input">${I.user}<input id="lu" class="f" name="username" autocomplete="username" required></div></div>
       <div class="field"><label for="lp">Senha</label><div class="input">${I.lock}<input id="lp" class="f" name="password" type="password" autocomplete="current-password" required></div></div>
       <button class="btn-white f" id="lb">Entrar</button>
-      <div class="lhint"><span>✓ editar</span><span>↵ entrar</span><span>${I.back} voltar</span></div>
+      <div class="lhint"><span>✓ editar</span><span><b class="okk">OK</b> entrar</span><span>${I.back} voltar</span></div>
       <div class="err" id="le"></div>
     </form>
     <div class="foot"><span>Device key: <b>${esc(deviceKey())}</b></span><span>Versão: <b>${esc(S.cfg.version || '')}</b></span></div>

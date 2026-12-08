@@ -951,3 +951,36 @@ html.inapp .login .hero p{font-size:17px}
 html.inapp .login .box{border-radius:14px;margin:4vh 28px 60px 0;padding:22px 24px 22px;background:rgba(22,24,30,.92)}
 html.inapp .login .demobtn{align-self:flex-start;border:2px solid #fff;background:transparent;color:#fff;padding:10px 22px;border-radius:8px;font-weight:700}
 .exacts[hidden]{display:none!important}
+/* 0.5.1: barra da tela de vencido sempre correndo (como o Spark) */
+.expired .exbar{position:relative}
+.expired .exbar i{width:35%;animation:exrun 1.4s ease-in-out infinite;background:linear-gradient(90deg,#3557ff,#7d3cff)}
+.expired.checking .exbar i{background:linear-gradient(90deg,#ff2d55,#3557ff,#7d3cff)}
+/* login do app maior e proporcional em qualquer tamanho de tela (usa a largura da tela) */
+html.inapp .login{grid-template-columns:1fr 33vw}
+html.inapp .login .hero{padding:3vh 3.2vw}
+html.inapp .login .hero h1{font-size:54px;margin-bottom:14px}
+html.inapp .login .hero p{font-size:20px}
+html.inapp .login .hero .lrules{font-size:19px;line-height:1.75}
+html.inapp .login .hero .lterms{font-size:15px!important}
+html.inapp .login .box{margin:5vh 2.4vw 70px 0;padding:28px 30px 26px}
+html.inapp .login .box>div:first-child svg,html.inapp .login .box>div:first-child img{height:110px!important;width:auto!important}
+html.inapp .login .box label{font-size:18px;margin:14px 0 8px}
+html.inapp .login .box .input{height:66px}
+html.inapp .login .box input{height:66px;font-size:20px}
+html.inapp .login .box .input svg{width:22px;height:22px}
+html.inapp .login .btn-white{height:66px;font-size:22px;margin-top:18px}
+html.inapp .login .lhint{font-size:14px;margin-top:16px}
+.login .lhint .okk{font-size:10px;border:1px solid #9aa0ae;border-radius:4px;padding:0 4px;font-weight:700}
+html.inapp .login .foot{font-size:15px}
+html.inapp .login{grid-template-columns:1fr 36vw}
+html.inapp .login .hero h1{font-size:66px}
+html.inapp .login .hero p{font-size:24px;max-width:820px}
+html.inapp .login .hero .lrules{font-size:22px}
+html.inapp .login .hero .lterms{font-size:17px!important;max-width:760px}
+html.inapp .login .box>div:first-child svg,html.inapp .login .box>div:first-child img{height:140px!important}
+html.inapp .login .box label{font-size:22px}
+html.inapp .login .box .input,html.inapp .login .box input{height:78px;font-size:24px}
+html.inapp .login .box .input svg{width:26px;height:26px}
+html.inapp .login .btn-white{height:78px;font-size:26px}
+html.inapp .login .lhint{font-size:16px}
+html.inapp .login .foot{font-size:17px}

@@ -1,0 +1,4 @@
+Velox Play 1.0.31
+- Tela de vencido: barra sempre em movimento, como o Spark.
+- Login maior e proporcional em celular, celular grande, tablet e TV.
+Este app é apenas um reprodutor (player): não fornece nem vende conteúdo.
