@@ -46,8 +46,8 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -o pipefail
-          TASKS="assembleDebug"
-          if [ -f "$GITHUB_WORKSPACE/release.jks" ]; then TASKS="$TASKS assembleRelease bundleRelease"; fi
+          TASKS="assembleDebug bundleRelease"
+          if [ -f "$GITHUB_WORKSPACE/release.jks" ]; then TASKS="$TASKS assembleRelease"; fi
           gradle -p rota-paga --no-daemon --stacktrace $TASKS 2>&1 | tee build.log
 
       - name: Separar os arquivos
@@ -56,7 +56,11 @@ jobs:
           mkdir -p saida
           cp rota-paga/app/build/outputs/apk/debug/*.apk "saida/RotaPaga-1.0.$N-teste.apk"
           if ls rota-paga/app/build/outputs/apk/release/*.apk >/dev/null 2>&1; then cp rota-paga/app/build/outputs/apk/release/*.apk "saida/RotaPaga-1.0.$N.apk"; fi
-          if ls rota-paga/app/build/outputs/bundle/release/*.aab >/dev/null 2>&1; then cp rota-paga/app/build/outputs/bundle/release/*.aab "saida/RotaPaga-1.0.$N.aab"; fi
+          # sem a chave nos segredos o .aab sai sem assinatura ("-sem-assinatura"): assine antes de subir na Play
+          if ls rota-paga/app/build/outputs/bundle/release/*.aab >/dev/null 2>&1; then
+            if [ -f "$GITHUB_WORKSPACE/release.jks" ]; then cp rota-paga/app/build/outputs/bundle/release/*.aab "saida/RotaPaga-1.0.$N.aab"
+            else cp rota-paga/app/build/outputs/bundle/release/*.aab "saida/RotaPaga-1.0.$N-sem-assinatura.aab"; fi
+          fi
           ls -la saida
 
       - uses: actions/upload-artifact@v4
