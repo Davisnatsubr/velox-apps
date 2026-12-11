@@ -30,6 +30,7 @@ input,select,textarea{display:block;width:100%;margin-top:4px;padding:10px;borde
 .btnrow{display:flex;flex-wrap:wrap;gap:8px}.inline{display:flex;gap:8px}.inline input{margin:0}
 .list{background:var(--s);border:1px solid var(--li);border-radius:14px;margin-bottom:10px}.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--li)}.row:last-child{border-bottom:0}.row a{text-decoration:none;color:inherit}
 .filtros{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}.filtros input{flex:1;min-width:200px;margin:0}.filtros select{width:auto;margin:0}
+details.box{margin-bottom:14px}details.box summary{cursor:pointer;padding:2px 0}details.box form{margin-top:10px;display:grid;gap:8px;max-width:460px}
 .okbox,.warnbox,.err{padding:10px 14px;border-radius:12px}.okbox{background:var(--gb)}.warnbox{background:var(--wb)}.err{background:var(--bb);color:var(--bad)}
 .modo{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding:14px;border-radius:14px;margin-bottom:14px;background:var(--gb)}.modo.conta,.modo.assinatura{background:var(--wb)}.modo span{flex:1;min-width:220px}
 .auth{max-width:380px;margin:60px auto;background:var(--s);border:1px solid var(--li);border-radius:16px;padding:24px}.auth .btn{width:100%}
@@ -168,6 +169,26 @@ if (post_ok()) {
             if (($_POST['confirma'] ?? '') !== 'EXCLUIR') voltar('usuario&id=' . $uid, 'Para excluir, digite EXCLUIR.');
             excluir_usuario($uid, "por $admin");
             voltar('usuarios', 'Usuário excluído.');
+        case 'criar':
+            $nome = mb_substr(trim((string)($_POST['nome'] ?? '')), 0, 120);
+            $email = mb_strtolower(trim((string)($_POST['email'] ?? '')));
+            $senha = trim((string)($_POST['senha'] ?? ''));
+            if ($senha === '') $senha = substr(str_replace(['+', '/', '='], '', base64_encode(random_bytes(9))), 0, 10);
+            if (mb_strlen($nome) < 2) voltar('usuarios', 'Informe o nome da conta.');
+            if (!filter_var($email, FILTER_VALIDATE_EMAIL)) voltar('usuarios', 'E-mail inválido.');
+            if (strlen($senha) < 6) voltar('usuarios', 'A senha precisa ter pelo menos 6 caracteres.');
+            $dias = max(0, min(3650, (int)($_POST['dias'] ?? 0)));
+            // 0 dias = sem vencimento; no modo "Precisa de plano" isso vira uma validade longa, senão a conta não entraria
+            $expira = $dias > 0 ? date('Y-m-d', strtotime("+$dias days")) : (cfg('modo') === 'assinatura' ? '2099-12-31' : null);
+            $plano = mb_substr(trim((string)($_POST['plano'] ?? '')), 0, 60) ?: 'Beta';
+            try {
+                $pdo->prepare('INSERT INTO usuarios (nome, email, telefone, senha_hash, status, plano, expira, obs, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+                    ->execute([$nome, $email, '', password_hash($senha, PASSWORD_DEFAULT), 'ativo', $plano, $expira, 'Criada pelo painel', agora()]);
+            } catch (Throwable $e) { voltar('usuarios', 'Já existe uma conta com esse e-mail.'); }
+            $nid = (int)$pdo->lastInsertId();
+            evento($nid, 'cadastro', "$email criada por $admin" . ($expira ? " até $expira" : ''));
+            $_SESSION['criada'] = ['email' => $email, 'senha' => $senha, 'expira' => $expira];
+            voltar('usuario&id=' . $nid, 'Conta criada e já liberada.');
         case 'admin_senha':
             $st = $pdo->prepare('SELECT * FROM admins WHERE usuario = ?'); $st->execute([$admin]); $a = $st->fetch();
             if (!$a || !password_verify((string)$_POST['atual'], $a['senha_hash'])) voltar('conta', 'A senha atual está errada.');
@@ -258,6 +279,15 @@ function tabela_eventos(array $ev): string {
 }
 
 if ($p === 'usuarios') {
+    $html .= '<details class="box"' . (isset($_GET['nova']) ? ' open' : '') . '><summary><b>+ Criar conta</b> <span class="muted">— para testadores, beta ou a revisão do Google</span></summary>'
+        . '<form method="post"><input type="hidden" name="csrf" value="' . $CSRF . '"><input type="hidden" name="acao" value="criar">'
+        . '<label>Nome<input name="nome" required placeholder="Ex.: Revisão Google Play"></label>'
+        . '<label>E-mail (é o login no app)<input type="email" name="email" required placeholder="beta1@rotapaga.app"></label>'
+        . '<label>Senha (deixe vazio para gerar uma)<input name="senha" minlength="6" autocomplete="off"></label>'
+        . '<label>Plano (texto livre)<input name="plano" value="Beta"></label>'
+        . '<label>Dias de acesso (0 = sem validade)<input type="number" min="0" max="3650" name="dias" value="0"></label>'
+        . '<p class="muted">A conta já nasce <b>ativa</b>, mesmo com aprovação de cadastros ligada ou cadastro pelo app fechado.</p>'
+        . '<button class="btn">Criar conta</button></form></details>';
     $q = trim((string)($_GET['q'] ?? '')); $f = (string)($_GET['f'] ?? '');
     $w = []; $a = [];
     if ($q !== '') { $w[] = '(nome LIKE ? OR email LIKE ? OR telefone LIKE ?)'; array_push($a, "%$q%", "%$q%", "%$q%"); }
@@ -287,6 +317,13 @@ if ($p === 'usuario') {
     $st = db()->prepare('SELECT * FROM usuarios WHERE id = ?'); $st->execute([$id]); $u = $st->fetch();
     if (!$u) voltar('usuarios', 'Usuário não encontrado.');
     $ac = acesso($u);
+    if (!empty($_SESSION['criada']) && $_SESSION['criada']['email'] === $u['email']) {
+        $c = $_SESSION['criada'];
+        $html .= '<div class="okbox"><b>Dados de acesso</b> — anote agora, a senha não aparece de novo.<pre style="white-space:pre-wrap;margin:8px 0;font-size:15px">'
+            . h("E-mail: {$c['email']}\nSenha: {$c['senha']}" . ($c['expira'] ? "\nVálida até: " . data_br($c['expira']) : '')) . '</pre>'
+            . '<button class="btn sm" type="button" onclick="navigator.clipboard.writeText(this.previousElementSibling.textContent);this.textContent=\'Copiado\'">Copiar</button></div>';
+    }
+    unset($_SESSION['criada']);
     $html .= '<p><a href="?p=usuarios">‹ Usuários</a></p><h1>' . h($u['nome']) . ' ' . chip($u['status']) . '</h1>'
         . '<p class="muted">' . h($u['email']) . ' · criou a conta em ' . data_br($u['criado_em'], true) . ' · último uso ' . data_br($u['ultimo_acesso'], true) . ($u['versao_app'] ? ' · app ' . h($u['versao_app']) : '') . '</p>'
         . '<p class="' . ($ac['liberado'] ? 'okbox' : 'warnbox') . '">No modo atual (' . h($MODOS[$modo][0] ?? $modo) . '), este usuário ' . ($ac['liberado'] ? '<b>consegue usar o app</b>.' : '<b>não consegue usar o app</b>: ' . h($ac['mensagem'])) . '</p>';
