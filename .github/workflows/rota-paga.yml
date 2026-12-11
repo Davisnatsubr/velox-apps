@@ -108,3 +108,30 @@ jobs:
           mkdir -p previa && cd previa && git init -q && git checkout -q -b previa-rota-paga && git add -A
           git -c user.name=ci -c user.email=ci@localhost commit -qm "previa ${{ github.run_number }}" --allow-empty
           git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" previa-rota-paga
+
+  loja:
+    # imagens da Play Store (só quando a mensagem do commit tem [loja])
+    if: contains(github.event.head_commit.message, '[loja]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Biblioteca do mapa (Leaflet)
+        run: bash rota-paga/tools/baixar-leaflet.sh
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Navegador e fonte
+        run: |
+          pip install playwright==1.47.0
+          python -m playwright install --with-deps chromium
+          sudo apt-get install -y fonts-roboto > /dev/null
+      - name: Imagens
+        run: |
+          python rota-paga/tools/loja.py rota-paga/app/src/main/assets/www loja
+          python rota-paga/tools/loja_montar.py loja rota-paga/app/src/main/res/drawable
+      - name: Publicar na branch loja-rota-paga
+        if: always()
+        run: |
+          mkdir -p loja && cd loja && git init -q && git checkout -q -b loja-rota-paga && git add -A
+          git -c user.name=ci -c user.email=ci@localhost commit -qm "loja ${{ github.run_number }}" --allow-empty
+          git push -qf "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}" loja-rota-paga
