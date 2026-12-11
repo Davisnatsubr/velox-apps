@@ -1367,11 +1367,21 @@ document.querySelectorAll("#aTema button").forEach(b=>b.onclick=()=>{ cfg.tema=b
 let verTaps=0; $("#ver").onclick=()=>{ verTaps++; clearTimeout(verTaps.t); setTimeout(()=>verTaps=0,2500); if(verTaps>=5){ verTaps=0; Conta.openServidor(); } };
 $("#gateRetry").onclick=()=>Conta.refresh();
 $("#btnExport").onclick=exportCsv; $("#btnBackup").onclick=backup; $("#btnRestore").onclick=restore;
-$("#alGrant").onclick=()=>nat("openAlertAccess");
-$("#ovGrant").onclick=()=>nat("openOverlayPermission");
-$("#ovOn").onchange=e=>{ cfg.overlayOn=e.target.checked; saveCfg(); if(e.target.checked&&!(natJ("alertStatus")||{}).overlay) nat("openOverlayPermission"); };
-$("#bbOn").onchange=e=>{ cfg.bubbleOn=e.target.checked; saveCfg(); if(e.target.checked&&!(natJ("alertStatus")||{}).overlay) nat("openOverlayPermission"); };
-$("#alAbrir").onchange=e=>{ cfg.abrirApp=e.target.checked; saveCfg(); if(e.target.checked&&!(natJ("alertStatus")||{}).overlay){ toast("Para abrir o app sozinho, libere Aparecer sobre outros apps"); nat("openOverlayPermission"); } };
+/* explica a permissão antes de abrir a tela do Android (exigência da Play Store) */
+function pedir(acao){
+  const T={
+    openAlertAccess:["Acesso às notificações","O Rota Paga lê as notificações que chegam no celular só para reconhecer o aviso de rota nova do app de entregas, tocar o alarme e mostrar o cálculo.","Nada é enviado para fora do celular. O app guarda só as últimas 20, para você ver em Ajustes. Você pode desligar quando quiser.","Na próxima tela, ligue o Rota Paga."],
+    openOverlayPermission:["Aparecer sobre outros apps","Esta permissão deixa o Rota Paga mostrar o cartão com o cálculo da rota e a bolha de cálculo rápido por cima do app de entregas, e abrir esse app quando a rota chega.","O cartão só aparece quando chega uma rota ou quando você toca na bolha.","Na próxima tela, ligue o Rota Paga."]};
+  const t=T[acao]; if(!t){ nat(acao); return; }
+  sheet(t[0],'<p style="margin:0">'+t[1]+'</p><p class="sub" style="margin:0">'+t[2]+'</p><p class="sub" style="margin:0">'+t[3]+'</p>',
+    '<button class="btn" type="button" id="pdOk">Continuar</button><button class="btn ghost" type="button" id="pdNo">Agora não</button>',"perm");
+  $("#pdOk").onclick=()=>{ closeSheet(); nat(acao); }; $("#pdNo").onclick=closeSheet;
+}
+$("#alGrant").onclick=()=>pedir("openAlertAccess");
+$("#ovGrant").onclick=()=>pedir("openOverlayPermission");
+$("#ovOn").onchange=e=>{ cfg.overlayOn=e.target.checked; saveCfg(); if(e.target.checked&&!(natJ("alertStatus")||{}).overlay) pedir("openOverlayPermission"); };
+$("#bbOn").onchange=e=>{ cfg.bubbleOn=e.target.checked; saveCfg(); if(e.target.checked&&!(natJ("alertStatus")||{}).overlay) pedir("openOverlayPermission"); };
+$("#alAbrir").onchange=e=>{ cfg.abrirApp=e.target.checked; saveCfg(); if(e.target.checked&&!(natJ("alertStatus")||{}).overlay){ toast("Para abrir o app sozinho, libere Aparecer sobre outros apps"); pedir("openOverlayPermission"); } };
 $("#alQualquer").onchange=e=>{ cfg.qualquer=e.target.checked; saveCfg(); if(e.target.checked&&!(cfg.alertApps||[]).length) toast("Agora marque o app do Meli Extra em Só destes apps"); };
 [["#lbNoite","lembNoite",1],["#lbNoiteH","lembNoiteH"],["#lbAntes","lembAntes",1],["#lbAntesMin","lembAntesMin"],["#lbDia","lembDia",1],["#lbDiaH","lembDiaH"]].forEach(([id,k,chk])=>
   $(id).addEventListener("change",e=>{ cfg[k]=chk?e.target.checked:(k==="lembAntesMin"?+e.target.value:e.target.value); saveCfg(); toast("Lembretes atualizados"); }));
@@ -1381,10 +1391,10 @@ $("#alSecs").onchange=e=>{ cfg.alertSecs=+e.target.value; saveCfg(); };
 $("#alWords").onchange=e=>{ cfg.alertWords=e.target.value; saveCfg(); };
 $("#alApps").addEventListener("change",e=>{ const c=e.target.closest("[data-app]"); if(!c) return; const s=new Set(cfg.alertApps||[]); c.checked?s.add(c.dataset.app):s.delete(c.dataset.app); cfg.alertApps=[...s]; saveCfg(); });
 $("#cardTest").onclick=()=>{ pushAlertCfg(); const r=nat("testCard");
-  if(r==="permissao"){ toast("Falta liberar Aparecer sobre outros apps"); nat("openOverlayPermission"); return; }
+  if(r==="permissao"){ toast("Falta liberar Aparecer sobre outros apps"); pedir("openOverlayPermission"); return; }
   toast("Cartão de teste enviado. Ele deve aparecer no topo da tela.");
   setTimeout(()=>{ const s=natJ("alertStatus")||{}; renderDiag(s); if(s.cardRes&&s.cardRes!=="mostrado") toast("O cartão não apareceu: "+s.cardRes); },900); };
-$("#diag").addEventListener("click",e=>{ const b=e.target.closest("[data-fix]"); if(b) nat(b.dataset.fix); });
+$("#diag").addEventListener("click",e=>{ const b=e.target.closest("[data-fix]"); if(b) pedir(b.dataset.fix); });
 $("#logClear").onclick=()=>{ nat("clearLog"); renderAlert(); };
 $("#alTest").onclick=()=>{ pushAlertCfg(); nat("testAlert"); toast("Alarme de teste disparado"); };
 window.addEventListener("hashchange",onHash);
