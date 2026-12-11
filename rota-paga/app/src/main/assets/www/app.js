@@ -1184,6 +1184,16 @@ const Conta=(()=>{
     sheet("Sua conta",'<p class="sub" style="margin:0">Com a conta, seus lançamentos ficam guardados na nuvem e voltam se você trocar de celular.</p><div class="stack" id="shAuthBox">'+authForm("s")+'</div>',"","auth");
     bindAuth("s",()=>closeSheet());
   }
+  function openExcluir(){
+    sheet("Excluir conta",'<p class="sub" style="margin:0">Apaga de vez a sua conta e tudo o que ela guardou no servidor: lançamentos, rotas, configurações e backups. Não dá para desfazer.</p>'+
+      '<p class="sub" style="margin:0">Os dados deste celular continuam aqui até você desinstalar o app.</p>'+
+      '<form class="stack" id="delF" novalidate><div class="fld"><label for="delPw">Sua senha</label><input id="delPw" type="password" autocomplete="current-password"></div><p class="err" id="delErr" hidden></p><button class="btn danger" type="submit">Excluir minha conta</button></form>',"","del");
+    $("#delF").onsubmit=async e=>{ e.preventDefault();
+      try{ await call("excluir_conta",{senha:$("#delPw").value}); st.token=null; st.usuario=null; save();
+        ["rp_sync_uid","rp_cursor","rp_pend","rp_del","rp_sync_at"].forEach(k=>{ try{ localStorage.removeItem(k); }catch(x){} });
+        closeSheet(); refresh(); toast("Conta excluída"); }
+      catch(x){ $("#delErr").textContent=x.message; $("#delErr").hidden=false; } };
+  }
   function openSenha(){
     sheet("Trocar senha",'<form class="stack" id="pwF" novalidate><div class="fld"><label for="pw1">Senha atual</label><input id="pw1" type="password" autocomplete="current-password"></div><div class="fld"><label for="pw2">Senha nova (mínimo 6)</label><input id="pw2" type="password" autocomplete="new-password"></div><p class="err" id="pwErr" hidden></p><button class="btn" type="submit">Trocar senha</button></form>',"","pw");
     $("#pwF").onsubmit=async e=>{ e.preventDefault(); try{ await call("senha",{senha_atual:$("#pw1").value,senha_nova:$("#pw2").value}); closeSheet(); toast("Senha trocada"); }catch(x){ $("#pwErr").textContent=x.message; $("#pwErr").hidden=false; } };
@@ -1206,10 +1216,12 @@ const Conta=(()=>{
       '<div class="r col"><span class="k">Ver no computador<span class="t2">Abra este endereço no navegador do PC e entre com a mesma conta</span></span><div class="addrow"><input class="inp" id="cUrl" readonly value="'+esc(painelUrl())+'"><button class="btn ghost" type="button" id="cCopy" style="flex:0 0 auto">Copiar</button></div></div>'+
       '<button class="r" type="button" id="cSync"><span class="ico">'+I.up+'</span><span class="k">Salvo na sua conta<span class="t2" id="cSyncT">'+esc(Sync.texto())+'</span></span><span class="v link">Sincronizar</span></button>'+
       '<button class="r" type="button" id="cPw"><span class="ico">'+I.gear+'</span><span class="k">Trocar senha</span><span class="v muted">›</span></button>'+
-      '<button class="r" type="button" id="cOut"><span class="ico neg">'+I.user+'</span><span class="k">Sair da conta</span></button>';
+      '<button class="r" type="button" id="cOut"><span class="ico neg">'+I.user+'</span><span class="k">Sair da conta</span></button>'+
+      '<button class="r" type="button" id="cDel"><span class="ico neg">'+I.boxx+'</span><span class="k">Excluir minha conta<span class="t2">Apaga a conta e os dados guardados no servidor</span></span></button>';
     $("#cSync").onclick=()=>{ Sync.run(true); toast("Sincronizando…"); }; void bk;
     $("#cCopy").onclick=()=>{ const i=$("#cUrl"); i.select(); (navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.reject()).then(()=>toast("Endereço copiado")).catch(()=>{ try{ document.execCommand("copy"); toast("Endereço copiado"); }catch(e){} }); };
     $("#cPw").onclick=openSenha;
+    $("#cDel").onclick=openExcluir;
     $("#cOut").onclick=()=>{ const b=$("#cOut .k"); if(!b.dataset.arm){ b.dataset.arm=1; b.textContent="Toque de novo para sair"; return; } sair(); };
   }
   return {refresh,openLogin,openServidor,renderConta,ui,autoBackup,call,logged:()=>!!(st.token&&st.usuario),get st(){return st;}};

@@ -124,6 +124,14 @@ function dados_usuario(int $uid): ?array {
     return $b ? ['json' => $b['dados'], 'em' => $b['atualizado_em']] : null;
 }
 
+/** Apaga a conta e tudo o que ela guardou no servidor. */
+function excluir_usuario(int $uid, string $quem): void {
+    $pdo = db();
+    foreach (['registros', 'backups', 'sessoes', 'eventos'] as $t) $pdo->prepare("DELETE FROM $t WHERE usuario_id = ?")->execute([$uid]);
+    $pdo->prepare('DELETE FROM usuarios WHERE id = ?')->execute([$uid]);
+    evento($uid, 'excluido', $quem);
+}
+
 function h($s): string { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 function data_br(?string $d, bool $hora = false): string {
     if (!$d) return '—';

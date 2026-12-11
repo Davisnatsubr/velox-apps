@@ -166,9 +166,7 @@ if (post_ok()) {
             voltar('usuario&id=' . $uid, 'O usuário foi desconectado de todos os aparelhos.');
         case 'excluir':
             if (($_POST['confirma'] ?? '') !== 'EXCLUIR') voltar('usuario&id=' . $uid, 'Para excluir, digite EXCLUIR.');
-            foreach (['sessoes', 'backups'] as $t) $pdo->prepare("DELETE FROM $t WHERE usuario_id = ?")->execute([$uid]);
-            $pdo->prepare('DELETE FROM usuarios WHERE id = ?')->execute([$uid]);
-            evento($uid, 'excluido', "por $admin");
+            excluir_usuario($uid, "por $admin");
             voltar('usuarios', 'Usuário excluído.');
         case 'admin_senha':
             $st = $pdo->prepare('SELECT * FROM admins WHERE usuario = ?'); $st->execute([$admin]); $a = $st->fetch();

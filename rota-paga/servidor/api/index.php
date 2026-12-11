@@ -206,6 +206,13 @@ try {
         if (!$rows && $cursor > $rev) $novo = $rev; // cursor de um banco antigo: começa de novo
         sai(['ok' => true, 'cursor' => $novo, 'mais' => $mais, 'mudancas' => $out, 'aceitos' => $aceitos, 'total' => $rev]);
 
+    /* o próprio usuário apaga a conta (exigência da Play Store): confirma com a senha */
+    case 'excluir_conta':
+        $u = logado($in) ?: erro('Entre na sua conta de novo.', 401);
+        if (!password_verify((string)($in['senha'] ?? ''), $u['senha_hash'])) { falhou(); erro('Senha errada.'); }
+        excluir_usuario((int)$u['id'], 'pelo próprio usuário no app');
+        sai(['ok' => true]);
+
     case 'backup_info':
         $u = logado($in) ?: erro('Entre na sua conta.', 401);
         $st = db()->prepare('SELECT tamanho, atualizado_em FROM backups WHERE usuario_id = ?');
