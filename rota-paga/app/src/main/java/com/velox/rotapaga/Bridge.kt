@@ -29,8 +29,7 @@ class Bridge(private val a: MainActivity) {
                 if (d != null && (force || stamp == 0L || stamp != sp.getLong("clipStamp", -1L))) {
                     sp.edit().putLong("clipStamp", stamp).apply()
                     val t = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(a)?.toString().orEmpty()
-                    // só devolve os dígitos de algo que parece telefone; o resto do texto copiado não sai daqui
-                    Regex("(?<![\\w+])(\\+?55[\\s.-]?)?(\\(?\\d{2}\\)?[\\s.-]?)?9?\\s?\\d{4}[\\s.-]?\\d{4}(?!\\w)").find(t.take(500))?.let { out[0] = it.value.filter(Char::isDigit) }
+                    out[0] = Zap.extract(t) // só os dígitos do telefone; o resto do texto copiado não sai daqui
                 }
             } catch (_: Exception) { }
             latch.countDown()

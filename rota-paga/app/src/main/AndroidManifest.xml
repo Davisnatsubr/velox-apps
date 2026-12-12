@@ -47,6 +47,23 @@
             </intent-filter>
         </activity>
 
+        <!-- mensagem ao cliente: bolha do WhatsApp e menu "WhatsApp do cliente" ao selecionar um número -->
+        <activity
+            android:name=".ZapActivity"
+            android:exported="true"
+            android:label="WhatsApp do cliente"
+            android:theme="@style/Theme.Zap"
+            android:excludeFromRecents="true"
+            android:taskAffinity="com.velox.rotapaga.zap"
+            android:noHistory="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".TripService"
             android:exported="false"

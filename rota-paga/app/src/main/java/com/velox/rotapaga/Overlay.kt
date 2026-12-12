@@ -36,6 +36,7 @@ object Overlay {
     private val h = Handler(Looper.getMainLooper())
     private var card: View? = null
     private var bubble: View? = null
+    private var zapBubble: View? = null
     private var panel: View? = null
     private val hideCardRun = Runnable { card?.let { remove(it.context, it) }; card = null }
 
@@ -209,7 +210,38 @@ object Overlay {
             val want = Store.cfg(ctx).optBoolean("bubble", false) && can(ctx)
             if (want && bubble == null) showBubble(ctx)
             if (!want) { closePanel(ctx); bubble?.let { remove(ctx, it) }; bubble = null }
+            syncZap(ctx)
         }
+    }
+
+    /* ---------------- bolha do WhatsApp ---------------- */
+
+    private fun syncZap(ctx: Context) {
+        val want = Store.cfg(ctx).optBoolean("waBubble", false) && can(ctx)
+        if (want && zapBubble == null) showZap(ctx)
+        if (!want) { zapBubble?.let { remove(ctx, it) }; zapBubble = null }
+    }
+
+    private fun showZap(ctx: Context) {
+        val s = dp(ctx, 48)
+        val b = android.widget.ImageView(ctx).apply {
+            setImageResource(R.drawable.ic_zap)
+            scaleType = android.widget.ImageView.ScaleType.CENTER_INSIDE
+            setPadding(dp(ctx, 11), dp(ctx, 11), dp(ctx, 11), dp(ctx, 11))
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#25D366")); setStroke(dp(ctx, 3), Color.WHITE) }
+            elevation = dp(ctx, 6).toFloat()
+            contentDescription = "Mensagem ao cliente"
+        }
+        val p = lp(s, false).apply {
+            height = s
+            gravity = Gravity.TOP or Gravity.START
+            x = Store.p(ctx).getInt("zap_x", dp(ctx, 8))
+            y = Store.p(ctx).getInt("zap_y", dp(ctx, 300))
+        }
+        draggable(ctx, b, p, "zap", true) {
+            try { ctx.startActivity(Intent(ctx, ZapActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)) } catch (_: Exception) { }
+        }
+        try { wm(ctx).addView(b, p); zapBubble = b } catch (_: Exception) { }
     }
 
     private fun showBubble(ctx: Context) {

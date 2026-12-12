@@ -83,7 +83,7 @@ const VEIC={bike:{cons:0,desg:.03},moto:{cons:35,desg:.12},carro:{cons:11,desg:.
 const DEF_CFG={nome:"",gas:6.29,cons:11,desg:.25,ruimPct:2.2,metaPct:2.8,ruimKm:1.4,metaKm:1.8,ruimHora:25,metaHora:35,nav:"gmaps",tParada:3,veiculo:"carro",cidade:"",casa:"",trabalho:"",tema:"sistema",
   alertOn:true,overlayOn:true,bubbleOn:false,abrirApp:false,qualquer:false,
   lembNoite:true,lembNoiteH:"20:00",lembAntes:true,lembAntesMin:30,lembDia:false,lembDiaH:"10:50",alertWords:"rota, percurso, envio extra, envios extra, nova oferta, pacotes",alertApps:[],alertSecs:10,
-  waOn:true,waEmpresa:"Mercado Livre",waDDD:"",waMsgs:["{saudacao}, {empresa}. Pode me confirmar seu endereço?","{saudacao}, {empresa}. Tem alguém na residência para receber o pacote?","{saudacao}, {empresa}. Estou a caminho com a sua entrega, chego em poucos minutos.","{saudacao}, {empresa}. Estou em frente ao endereço com o seu pacote."]};
+  waOn:true,waBubble:false,waEmpresa:"Mercado Livre",waDDD:"",waMsgs:["{saudacao}, {empresa}. Pode me confirmar seu endereço?","{saudacao}, {empresa}. Tem alguém na residência para receber o pacote?","{saudacao}, {empresa}. Estou a caminho com a sua entrega, chego em poucos minutos.","{saudacao}, {empresa}. Estou em frente ao endereço com o seu pacote."]};
 
 /* ================= estado e utilidades ================= */
 let items=[], cfg={...DEF_CFG}, view="inicio", hP="mes", hRef="", hTab="lanc";
@@ -724,7 +724,7 @@ function renderDiag(s){
 }
 function pushAlertCfg(){
   if(!N) return;
-  nat("setAlertConfig",JSON.stringify({enabled:!!cfg.alertOn,keywords:String(cfg.alertWords||"").split(",").map(s=>s.trim()).filter(Boolean),apps:cfg.alertApps||[],seconds:+cfg.alertSecs||10,ruimPct:num(cfg.ruimPct),metaPct:num(cfg.metaPct),ruimKm:num(cfg.ruimKm),metaKm:num(cfg.metaKm),ruimHora:num(cfg.ruimHora),metaHora:num(cfg.metaHora),gas:cfg.gas,cons:cfg.cons,custoKm:custoKm().total,overlay:!!cfg.overlayOn,bubble:!!cfg.bubbleOn,abrirApp:!!cfg.abrirApp,qualquer:!!cfg.qualquer}));
+  nat("setAlertConfig",JSON.stringify({enabled:!!cfg.alertOn,keywords:String(cfg.alertWords||"").split(",").map(s=>s.trim()).filter(Boolean),apps:cfg.alertApps||[],seconds:+cfg.alertSecs||10,ruimPct:num(cfg.ruimPct),metaPct:num(cfg.metaPct),ruimKm:num(cfg.ruimKm),metaKm:num(cfg.metaKm),ruimHora:num(cfg.ruimHora),metaHora:num(cfg.metaHora),gas:cfg.gas,cons:cfg.cons,custoKm:custoKm().total,overlay:!!cfg.overlayOn,bubble:!!cfg.bubbleOn,waBubble:!!cfg.waBubble,waMsgs:Array.isArray(cfg.waMsgs)?cfg.waMsgs:[],waEmpresa:cfg.waEmpresa||"",waDDD:cfg.waDDD||"",abrirApp:!!cfg.abrirApp,qualquer:!!cfg.qualquer}));
 }
 
 /* ================= folhas (telas que sobem) ================= */
@@ -1080,6 +1080,7 @@ const Zap=(()=>{
         '<div class="fld" style="margin-top:10px"><label for="zEmp">Empresa</label><input id="zEmp" value="'+esc(cfg.waEmpresa||"")+'" placeholder="Mercado Livre"></div>'+
         '<div class="fld" style="margin-top:10px"><label for="zDDD">DDD padrão (para números copiados sem DDD)</label><input id="zDDD" inputmode="numeric" maxlength="2" value="'+esc(cfg.waDDD||"")+'" placeholder="86"></div>'+
         '<label style="display:flex;align-items:center;gap:12px;margin-top:12px"><span style="flex:1">Abrir esta tela quando eu copiar um telefone</span><input type="checkbox" class="sw" id="zOn"'+(cfg.waOn?" checked":"")+'></label>'+
+        (N?'<label style="display:flex;align-items:center;gap:12px;margin-top:12px"><span style="flex:1">Bolha do WhatsApp por cima dos outros apps<br><small class="muted">Copie o telefone no app de entregas e toque na bolha verde</small></span><input type="checkbox" class="sw" id="zBub"'+(cfg.waBubble?" checked":"")+'></label>':'')+
         '<button class="btn" type="button" id="zSave" style="margin-top:8px">Salvar mensagens</button>'+
       '</details>',"","zap");
     const lista=()=>{ $("#zList").innerHTML=msgs().map((m,i)=>'<button type="button" data-z="'+i+'"><span class="ico">'+I.chat+'</span><span>'+esc(texto(m))+'</span></button>').join("");
@@ -1092,13 +1093,17 @@ const Zap=(()=>{
       const n=norm(t); if(n) $("#zTel").value=fmt(n); else toast("Nenhum telefone na área de transferência."); };
     $("#zCall").onclick=()=>{ const n=norm($("#zTel").value); if(!n) return toast("Confira o telefone (com DDD)."); abrir("tel:"+n); };
     $("#zSave").onclick=()=>{ const l=$("#zMsgs").value.split("\n").map(x=>x.trim()).filter(Boolean);
-      cfg.waMsgs=l.length?l:DEF_CFG.waMsgs.slice(); cfg.waEmpresa=$("#zEmp").value.trim(); cfg.waDDD=$("#zDDD").value.replace(/\D/g,"").slice(0,2); cfg.waOn=$("#zOn").checked;
-      saveCfg(); lista(); const n=norm($("#zTel").value); if(n) $("#zTel").value=fmt(n); toast("Mensagens salvas"); };
+      cfg.waMsgs=l.length?l:DEF_CFG.waMsgs.slice(); cfg.waEmpresa=$("#zEmp").value.trim(); cfg.waDDD=$("#zDDD").value.replace(/\D/g,"").slice(0,2); cfg.waOn=$("#zOn").checked; if($("#zBub")) cfg.waBubble=$("#zBub").checked;
+      saveCfg(); lista(); const n=norm($("#zTel").value); if(n) $("#zTel").value=fmt(n); toast("Mensagens salvas");
+      if(cfg.waBubble&&!(natJ("alertStatus")||{}).overlay) pedir("openOverlayPermission"); };
+    if($("#zBub")) $("#zBub").onchange=e=>{ cfg.waBubble=e.target.checked; saveCfg(); if(e.target.checked&&!(natJ("alertStatus")||{}).overlay) pedir("openOverlayPermission"); };
   }
   /* ao voltar para o app: se acabou de copiar um telefone, já abre a tela pronta */
   function focus(){
-    if(!cfg.waOn||$("#scrim")||!$("#detect").hidden) return;
-    const t=nat("clipPhone",false); const n=norm(t); if(n) open(n);
+    if(!cfg.waOn||!$("#detect").hidden) return;
+    if($("#scrim")&&sheetKind!=="zap") return;
+    const n=norm(nat("clipPhone",false)); if(!n) return;
+    if(sheetKind==="zap"&&$("#zTel")){ $("#zTel").value=fmt(n); toast("Telefone colado"); } else open(n);
   }
   return {open,focus,norm,saud};
 })();
@@ -1429,7 +1434,7 @@ $("#btnExport").onclick=exportCsv; $("#btnBackup").onclick=backup; $("#btnRestor
 function pedir(acao){
   const T={
     openAlertAccess:["Acesso às notificações","O Rota Paga lê as notificações que chegam no celular só para reconhecer o aviso de rota nova do app de entregas, tocar o alarme e mostrar o cálculo.","Nada é enviado para fora do celular. O app guarda só as últimas 20, para você ver em Ajustes. Você pode desligar quando quiser.","Na próxima tela, ligue o Rota Paga."],
-    openOverlayPermission:["Aparecer sobre outros apps","Esta permissão deixa o Rota Paga mostrar o cartão com o cálculo da rota e a bolha de cálculo rápido por cima do app de entregas, e abrir esse app quando a rota chega.","O cartão só aparece quando chega uma rota ou quando você toca na bolha.","Na próxima tela, ligue o Rota Paga."]};
+    openOverlayPermission:["Aparecer sobre outros apps","Esta permissão deixa o Rota Paga mostrar o cartão com o cálculo da rota, a bolha de cálculo rápido e a bolha do WhatsApp por cima do app de entregas, e abrir esse app quando a rota chega.","O cartão só aparece quando chega uma rota ou quando você toca numa bolha.","Na próxima tela, ligue o Rota Paga."]};
   const t=T[acao]; if(!t){ nat(acao); return; }
   sheet(t[0],'<p style="margin:0">'+t[1]+'</p><p class="sub" style="margin:0">'+t[2]+'</p><p class="sub" style="margin:0">'+t[3]+'</p>',
     '<button class="btn" type="button" id="pdOk">Continuar</button><button class="btn ghost" type="button" id="pdNo">Agora não</button>',"perm");
