@@ -20,6 +20,8 @@
 
     <!-- para mostrar o nome dos apps de entrega na lista de "Só destes apps" -->
     <queries>
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />

@@ -1086,12 +1086,13 @@ const Zap=(()=>{
     const lista=()=>{ $("#zList").innerHTML=msgs().map((m,i)=>'<button type="button" data-z="'+i+'"><span class="ico">'+I.chat+'</span><span>'+esc(texto(m))+'</span></button>').join("");
       $("#zList").querySelectorAll("[data-z]").forEach(b=>b.onclick=()=>{
         const n=norm($("#zTel").value); if(!n){ toast("Confira o telefone (com DDD)."); $("#zTel").focus(); return; }
-        abrir("https://wa.me/55"+n+"?text="+encodeURIComponent(texto(msgs()[+b.dataset.z]))); }); };
+        const t=texto(msgs()[+b.dataset.z]);
+        if(nat("zapSend",n,t)===null) abrir("https://api.whatsapp.com/send?phone=55"+n+"&text="+encodeURIComponent(t)); }); };
     lista();
     $("#zTel").onchange=e=>{ const n=norm(e.target.value); if(n) e.target.value=fmt(n); };
     $("#zPaste").onclick=async()=>{ let t=nat("clipPhone",true); if(t===null){ try{ t=await navigator.clipboard.readText(); }catch(e){ t=""; } }
       const n=norm(t); if(n) $("#zTel").value=fmt(n); else toast("Nenhum telefone na área de transferência."); };
-    $("#zCall").onclick=()=>{ const n=norm($("#zTel").value); if(!n) return toast("Confira o telefone (com DDD)."); abrir("tel:"+n); };
+    $("#zCall").onclick=()=>{ const n=norm($("#zTel").value); if(!n) return toast("Confira o telefone (com DDD)."); if(nat("zapCall",n)===null) abrir("tel:"+n); };
     $("#zSave").onclick=()=>{ const l=$("#zMsgs").value.split("\n").map(x=>x.trim()).filter(Boolean);
       cfg.waMsgs=l.length?l:DEF_CFG.waMsgs.slice(); cfg.waEmpresa=$("#zEmp").value.trim(); cfg.waDDD=$("#zDDD").value.replace(/\D/g,"").slice(0,2); cfg.waOn=$("#zOn").checked; if($("#zBub")) cfg.waBubble=$("#zBub").checked;
       saveCfg(); lista(); const n=norm($("#zTel").value); if(n) $("#zTel").value=fmt(n); toast("Mensagens salvas");

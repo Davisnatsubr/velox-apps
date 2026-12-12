@@ -38,6 +38,16 @@ class Bridge(private val a: MainActivity) {
         return out[0]
     }
 
+    @JavascriptInterface fun zapSend(tel: String, msg: String): String {
+        a.runOnUiThread { Zap.whatsapp(a, tel.filter(Char::isDigit), msg) }
+        return "ok"
+    }
+
+    @JavascriptInterface fun zapCall(tel: String): String {
+        a.runOnUiThread { Zap.ligar(a, tel.filter(Char::isDigit)) }
+        return "ok"
+    }
+
     @JavascriptInterface fun openUrl(url: String): String {
         a.runOnUiThread { a.openExternal(Uri.parse(url)) }
         return "ok"

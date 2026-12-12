@@ -57,10 +57,18 @@ object Zap {
 
     fun ddd(ctx: Context) = Store.cfg(ctx).optString("waDDD", "")
 
+    /** Abre direto no WhatsApp (ou no WhatsApp Business); o link wa.me genérico no Samsung pode cair no Quick Share. */
     fun whatsapp(ctx: Context, tel: String, msg: String) {
-        val u = Uri.parse("https://wa.me/55$tel?text=" + Uri.encode(msg))
-        try { ctx.startActivity(Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        catch (_: Exception) { Toast.makeText(ctx, "WhatsApp não encontrado", Toast.LENGTH_SHORT).show() }
+        val u = Uri.parse("https://api.whatsapp.com/send?phone=55$tel&text=" + Uri.encode(msg))
+        val pref = Store.cfg(ctx).optString("waApp", "")
+        val pkgs = (listOf(pref) + listOf("com.whatsapp", "com.whatsapp.w4b")).filter { it.isNotEmpty() }.distinct()
+        for (pkg in pkgs) {
+            try {
+                ctx.startActivity(Intent(Intent.ACTION_VIEW, u).setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return
+            } catch (_: Exception) { }
+        }
+        Toast.makeText(ctx, "WhatsApp não encontrado neste celular", Toast.LENGTH_LONG).show()
     }
 
     fun ligar(ctx: Context, tel: String) {
