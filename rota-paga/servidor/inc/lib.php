@@ -40,6 +40,11 @@ function instalar(PDO $pdo): void {
         usuario_id INT NOT NULL, item_id " . ($my ? 'VARCHAR(80)' : 'TEXT') . " NOT NULL, dados TEXT, alterado BIGINT NOT NULL,
         excluido INT NOT NULL DEFAULT 0, rev INT NOT NULL, PRIMARY KEY (usuario_id, item_id))$eng");
     try { $pdo->exec('CREATE INDEX idx_registros_rev ON registros (usuario_id, rev)'); } catch (Throwable $e) { /* já existe */ }
+    // MySQL: TEXT guarda só 64 KB; registros de rota com trajeto de GPS podem passar disso (uma vez só)
+    if ($my) { try { if (!$pdo->query("SELECT 1 FROM config WHERE chave = 'schema_v2'")->fetchColumn()) {
+        $pdo->exec('ALTER TABLE registros MODIFY dados MEDIUMTEXT');
+        $pdo->exec("INSERT INTO config (chave, valor) VALUES ('schema_v2', '1')");
+    } } catch (Throwable $e) { error_log('rotapaga schema: ' . $e->getMessage()); } }
     $pdo->exec("CREATE TABLE IF NOT EXISTS admins (id $id, usuario $txt NOT NULL UNIQUE, senha_hash $txt NOT NULL, criado_em $txt)$eng");
     $pdo->exec("CREATE TABLE IF NOT EXISTS tentativas (ip $txt, quando INT)$eng");
     $pdo->exec("CREATE TABLE IF NOT EXISTS eventos (id $id, usuario_id INT, tipo $txt, detalhe TEXT, quando $txt)$eng");

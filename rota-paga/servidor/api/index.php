@@ -167,17 +167,25 @@ try {
                 $bk = json_decode((string)$b->fetchColumn(), true);
                 if (is_array($bk) && is_array($bk['items'] ?? null)) {
                     $ins = $pdo->prepare('INSERT INTO registros (usuario_id, item_id, dados, alterado, excluido, rev) VALUES (?, ?, ?, ?, 0, ?)');
-                    foreach ($bk['items'] as $x) {
+                    $vistos = [];
+                    $lista = $bk['items'];
+                    if (is_array($bk['cfg'] ?? null)) $lista[] = ['id' => '_cfg', '_cfg' => $bk['cfg']];
+                    foreach ($lista as $x) {
                         if (!is_array($x) || empty($x['id'])) continue;
-                        $ins->execute([$uid, substr((string)$x['id'], 0, 80), json_encode($x, JSON_UNESCAPED_UNICODE), (int)($x['mod'] ?? $x['ts'] ?? 1), ++$rev]);
+                        $iid = substr((string)$x['id'], 0, 80);
+                        if (isset($vistos[$iid])) continue; // id repetido no backup antigo
+                        $j = json_encode($iid === '_cfg' ? $x['_cfg'] : $x, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+                        if ($j === false || strlen($j) > 60000) continue;
+                        $alt = $iid === '_cfg' ? (int)($x['_cfg']['_mod'] ?? 1) : (int)($x['mod'] ?? $x['ts'] ?? 1);
+                        try { $ins->execute([$uid, $iid, $j, max(1, $alt), $rev + 1]); $rev++; $vistos[$iid] = 1; }
+                        catch (Throwable $e) { error_log('rotapaga sync backup: ' . $e->getMessage()); $ins = $pdo->prepare('INSERT INTO registros (usuario_id, item_id, dados, alterado, excluido, rev) VALUES (?, ?, ?, ?, 0, ?)'); }
                     }
-                    if (is_array($bk['cfg'] ?? null)) $ins->execute([$uid, '_cfg', json_encode($bk['cfg'], JSON_UNESCAPED_UNICODE), (int)($bk['cfg']['_mod'] ?? 1), ++$rev]);
                 }
             }
             $get = $pdo->prepare('SELECT alterado FROM registros WHERE usuario_id = ? AND item_id = ?');
             $del = $pdo->prepare('DELETE FROM registros WHERE usuario_id = ? AND item_id = ?');
             $ins = $pdo->prepare('INSERT INTO registros (usuario_id, item_id, dados, alterado, excluido, rev) VALUES (?, ?, ?, ?, ?, ?)');
-            $aceitos = 0;
+            $aceitos = 0; $falhas = 0;
             foreach ($mud as $m) {
                 if (!is_array($m)) continue;
                 $id = substr((string)($m['id'] ?? ''), 0, 80);
@@ -189,9 +197,14 @@ try {
                 $get->execute([$uid, $id]);
                 $atual = $get->fetchColumn();
                 if ($atual !== false && (int)$atual >= $alt) continue; // o servidor já tem uma versão mais nova
-                $del->execute([$uid, $id]);
-                $ins->execute([$uid, $id, $dados, $alt, $ex, ++$rev]);
-                $aceitos++;
+                try { $del->execute([$uid, $id]); $ins->execute([$uid, $id, $dados, $alt, $ex, $rev + 1]); $rev++; $aceitos++; }
+                catch (Throwable $e) {
+                    $falhas++; if ($falhas <= 3) evento($uid, 'erro', 'sync item ' . $id . ': ' . mb_substr($e->getMessage(), 0, 300));
+                    // depois de uma falha o SQLite não deixa reaproveitar o comando: prepara de novo
+                    $get = $pdo->prepare('SELECT alterado FROM registros WHERE usuario_id = ? AND item_id = ?');
+                    $del = $pdo->prepare('DELETE FROM registros WHERE usuario_id = ? AND item_id = ?');
+                    $ins = $pdo->prepare('INSERT INTO registros (usuario_id, item_id, dados, alterado, excluido, rev) VALUES (?, ?, ?, ?, ?, ?)');
+                }
             }
             $pdo->commit();
         } catch (Throwable $e) { $pdo->rollBack(); throw $e; }
@@ -225,5 +238,7 @@ try {
     }
 } catch (Throwable $e) {
     error_log('rotapaga api: ' . $e->getMessage());
-    erro('Erro no servidor. Tente de novo em instantes.', 500);
+    // guarda o motivo nos Eventos do painel, para dar para ver o que aconteceu
+    try { $eu = logado($in); evento($eu ? (int)$eu['id'] : null, 'erro', $a . ': ' . mb_substr($e->getMessage(), 0, 400) . ' (' . basename($e->getFile()) . ':' . $e->getLine() . ')'); } catch (Throwable $e2) { }
+    erro('Erro no servidor (' . $a . '). O motivo ficou registrado no painel, em Eventos.', 500);
 }

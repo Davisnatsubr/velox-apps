@@ -33,6 +33,7 @@ const I={
   user:S('<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/>'),
   route:S('<circle cx="6" cy="19" r="2"/><circle cx="18" cy="5" r="2"/><path d="M8 19h8a3 3 0 0 0 0-6H8a3 3 0 0 1 0-6h8"/>'),
   sheet:S('<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M10 3v18"/>'),
+  chat:S('<path d="M4 19.5 5.3 16A8 8 0 1 1 8 18.7z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1.3-1.4-2-1-1 .8a4 4 0 0 1-2.2-2.2l.8-1-1-2z"/>'),
   bell:S('<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>'),
   cal:S('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><path d="m9 15 2 2 4-4"/>'),
   target:S('<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>'),
@@ -81,7 +82,8 @@ const GANHOS=["uber","uberx","entrega","frete","extra"], GASTOS=["abast","manut"
 const VEIC={bike:{cons:0,desg:.03},moto:{cons:35,desg:.12},carro:{cons:11,desg:.25},util:{cons:8,desg:.38},caminhao:{cons:4,desg:.9}};
 const DEF_CFG={nome:"",gas:6.29,cons:11,desg:.25,ruimPct:2.2,metaPct:2.8,ruimKm:1.4,metaKm:1.8,ruimHora:25,metaHora:35,nav:"gmaps",tParada:3,veiculo:"carro",cidade:"",casa:"",trabalho:"",tema:"sistema",
   alertOn:true,overlayOn:true,bubbleOn:false,abrirApp:false,qualquer:false,
-  lembNoite:true,lembNoiteH:"20:00",lembAntes:true,lembAntesMin:30,lembDia:false,lembDiaH:"10:50",alertWords:"rota, percurso, envio extra, envios extra, nova oferta, pacotes",alertApps:[],alertSecs:10};
+  lembNoite:true,lembNoiteH:"20:00",lembAntes:true,lembAntesMin:30,lembDia:false,lembDiaH:"10:50",alertWords:"rota, percurso, envio extra, envios extra, nova oferta, pacotes",alertApps:[],alertSecs:10,
+  waOn:true,waEmpresa:"Mercado Livre",waDDD:"",waMsgs:["{saudacao}, {empresa}. Pode me confirmar seu endereço?","{saudacao}, {empresa}. Tem alguém na residência para receber o pacote?","{saudacao}, {empresa}. Estou a caminho com a sua entrega, chego em poucos minutos.","{saudacao}, {empresa}. Estou em frente ao endereço com o seu pacote."]};
 
 /* ================= estado e utilidades ================= */
 let items=[], cfg={...DEF_CFG}, view="inicio", hP="mes", hRef="", hTab="lanc";
@@ -747,7 +749,9 @@ function openMenu(){
     it("mParada","pin","Nova parada","Endereço para a rota de hoje")+
     it("mFrete","calc","Fretômetro","Quanto cobrar por um frete")+
     it("mPnr","boxx","Registrar PNR","Pacote que o cliente diz não ter recebido",1)+
-    it("mAlerta","bell","Colar rota","Ler a notificação de uma rota nova")+'</div>');
+    it("mAlerta","bell","Colar rota","Ler a notificação de uma rota nova")+
+    it("mZap","chat","Mensagem ao cliente","WhatsApp pronto: endereço, alguém em casa…")+'</div>');
+  $("#mZap").onclick=()=>Zap.open("");
   $("#mTrip").onclick=()=>openTrip();
   $("#mAgenda").onclick=()=>openForm("agenda",null,{data:addDays(today(),1)});
   $("#mGanho").onclick=()=>openTypes("Adicionar ganho",GANHOS);
@@ -1047,11 +1051,64 @@ function updDetect(){
 function closeDetect(){ $("#detect").hidden=true; $("#detText").value=""; $("#detTitle").textContent="Rota detectada"; updDetect(); }
 
 /* eventos vindos do Android */
+/* ================= mensagem ao cliente (WhatsApp) ================= */
+const Zap=(()=>{
+  const saud=(h=new Date().getHours())=>h>=5&&h<12?"Bom dia":h>=12&&h<18?"Boa tarde":"Boa noite";
+  /* devolve só dígitos com DDD (10 ou 11), ou "" se não parecer telefone */
+  function norm(raw){
+    let d=String(raw||"").replace(/\D/g,"");
+    if(d.length>=12&&d.startsWith("55")) d=d.slice(2);
+    if(d.length===11&&d[0]==="0") d=d.slice(1);           // 0 + DDD + fixo
+    if(d.length===12&&d[0]==="0") d=d.slice(1);           // 0 + DDD + celular
+    if((d.length===8||d.length===9)&&/^\d{2}$/.test(cfg.waDDD||"")) d=cfg.waDDD+d;
+    return /^[1-9]\d(9\d{8}|[2-8]\d{7})$/.test(d)?d:"";
+  }
+  const fmt=d=>d.length===11?"("+d.slice(0,2)+") "+d.slice(2,7)+"-"+d.slice(7):"("+d.slice(0,2)+") "+d.slice(2,6)+"-"+d.slice(6);
+  const texto=m=>String(m).replace(/\{saudacao\}/gi,saud()).replace(/\{empresa\}/gi,cfg.waEmpresa||"").replace(/,\s*\./g,".").replace(/\s{2,}/g," ").trim();
+  const msgs=()=>(Array.isArray(cfg.waMsgs)&&cfg.waMsgs.length?cfg.waMsgs:DEF_CFG.waMsgs);
+  function abrir(u){ if(nat("openUrl",u)===null) window.open(u,"_blank"); }
+  function open(tel){
+    const d=norm(tel), semDDD=!d&&String(tel||"").replace(/\D/g,"").length>=8&&!cfg.waDDD;
+    sheet("Mensagem ao cliente",
+      '<div class="fld"><label for="zTel">Telefone do cliente</label><div class="btns"><input id="zTel" inputmode="tel" placeholder="(86) 99999-9999" value="'+esc(d?fmt(d):(tel||""))+'" style="flex:1"><button class="btn ghost" type="button" id="zPaste" style="flex:0 0 auto">Colar</button></div></div>'+
+      '<p class="muted" id="zInfo" style="margin:6px 0 12px">'+(semDDD?"Número sem DDD: informe o DDD em “Editar mensagens”.":saud()+" — a saudação muda sozinha pelo horário.")+'</p>'+
+      '<div class="menu" id="zList"></div>'+
+      '<button class="btn ghost" type="button" id="zCall" style="width:100%;margin-top:10px">Ligar para o cliente</button>'+
+      '<details style="margin-top:14px"><summary><b>Editar mensagens</b></summary>'+
+        '<p class="muted">Uma mensagem por linha. Use {saudacao} (Bom dia / Boa tarde / Boa noite) e {empresa}.</p>'+
+        '<div class="fld"><textarea id="zMsgs" rows="6" aria-label="Mensagens">'+esc(msgs().join("\n"))+'</textarea></div>'+
+        '<div class="fld" style="margin-top:10px"><label for="zEmp">Empresa</label><input id="zEmp" value="'+esc(cfg.waEmpresa||"")+'" placeholder="Mercado Livre"></div>'+
+        '<div class="fld" style="margin-top:10px"><label for="zDDD">DDD padrão (para números copiados sem DDD)</label><input id="zDDD" inputmode="numeric" maxlength="2" value="'+esc(cfg.waDDD||"")+'" placeholder="86"></div>'+
+        '<label style="display:flex;align-items:center;gap:12px;margin-top:12px"><span style="flex:1">Abrir esta tela quando eu copiar um telefone</span><input type="checkbox" class="sw" id="zOn"'+(cfg.waOn?" checked":"")+'></label>'+
+        '<button class="btn" type="button" id="zSave" style="margin-top:8px">Salvar mensagens</button>'+
+      '</details>',"","zap");
+    const lista=()=>{ $("#zList").innerHTML=msgs().map((m,i)=>'<button type="button" data-z="'+i+'"><span class="ico">'+I.chat+'</span><span>'+esc(texto(m))+'</span></button>').join("");
+      $("#zList").querySelectorAll("[data-z]").forEach(b=>b.onclick=()=>{
+        const n=norm($("#zTel").value); if(!n){ toast("Confira o telefone (com DDD)."); $("#zTel").focus(); return; }
+        abrir("https://wa.me/55"+n+"?text="+encodeURIComponent(texto(msgs()[+b.dataset.z]))); }); };
+    lista();
+    $("#zTel").onchange=e=>{ const n=norm(e.target.value); if(n) e.target.value=fmt(n); };
+    $("#zPaste").onclick=async()=>{ let t=nat("clipPhone",true); if(t===null){ try{ t=await navigator.clipboard.readText(); }catch(e){ t=""; } }
+      const n=norm(t); if(n) $("#zTel").value=fmt(n); else toast("Nenhum telefone na área de transferência."); };
+    $("#zCall").onclick=()=>{ const n=norm($("#zTel").value); if(!n) return toast("Confira o telefone (com DDD)."); abrir("tel:"+n); };
+    $("#zSave").onclick=()=>{ const l=$("#zMsgs").value.split("\n").map(x=>x.trim()).filter(Boolean);
+      cfg.waMsgs=l.length?l:DEF_CFG.waMsgs.slice(); cfg.waEmpresa=$("#zEmp").value.trim(); cfg.waDDD=$("#zDDD").value.replace(/\D/g,"").slice(0,2); cfg.waOn=$("#zOn").checked;
+      saveCfg(); lista(); const n=norm($("#zTel").value); if(n) $("#zTel").value=fmt(n); toast("Mensagens salvas"); };
+  }
+  /* ao voltar para o app: se acabou de copiar um telefone, já abre a tela pronta */
+  function focus(){
+    if(!cfg.waOn||$("#scrim")||!$("#detect").hidden) return;
+    const t=nat("clipPhone",false); const n=norm(t); if(n) open(n);
+  }
+  return {open,focus,norm,saud};
+})();
+
 window.__rota=function(type,data){
   try{
     if(type==="route"){ nat("stopAlarm"); closeSheet(); showDetect(data&&data.text||String(data||""),data&&data.app); }
     else if(type==="trip"){ Trip.refresh(); Trip.ui(); Trip.loop(); renderInicio(); if(data==="denied") toast("Sem a localização, o cronômetro conta só o tempo."); }
     else if(type==="agenda"){ const a=items.find(x=>x.id===data); go("inicio"); if(a) openForm("agenda",a); }
+    else if(type==="focus"){ Zap.focus(); }
     else if(type==="resume"){ renderAlert(); renderLembretes(); Conta.refresh(); Sync.run(); Trip.refresh(); Trip.ui(); Trip.loop(); const p=nat("takePendingRoute"); if(p){ const j=JSON.parse(p); showDetect(j.text,j.app); } }
   }catch(e){}
 };
@@ -1313,6 +1370,7 @@ document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>go(b.dataset.go)
 $("#fab").onclick=openMenu;
 $("#agNew").onclick=()=>openForm("agenda",null,{data:addDays(today(),1)});
 $("#startCard").onclick=()=>openTrip();
+$("#zapCard").onclick=()=>Zap.open("");
 $("#tripbar").onclick=()=>openTrip();
 $("#tripbar").onkeydown=e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); openTrip(); } };
 $("#btnAlert").onclick=()=>showDetect();

@@ -214,6 +214,12 @@ class MainActivity : ComponentActivity() {
         js("window.__rota&&window.__rota('resume')")
     }
 
+    // a área de transferência só pode ser lida com a janela em foco (Android 10+)
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) js("window.__rota&&window.__rota('focus')")
+    }
+
     override fun onDestroy() {
         if (ref?.get() === this) ref = null
         super.onDestroy()

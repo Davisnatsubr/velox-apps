@@ -272,7 +272,7 @@ if ($p === 'inicio') {
 
 function tabela_eventos(array $ev): string {
     if (!$ev) return '<p class="muted">Nada ainda.</p>';
-    $nomes = ['cadastro' => 'Criou conta', 'login' => 'Entrou', 'bloqueio' => 'Bloqueado', 'liberado' => 'Liberado', 'validade' => 'Validade', 'editado' => 'Editado', 'senha' => 'Senha', 'sessoes' => 'Desconectado', 'excluido' => 'Excluído', 'config' => 'Configuração'];
+    $nomes = ['cadastro' => 'Criou conta', 'login' => 'Entrou', 'bloqueio' => 'Bloqueado', 'liberado' => 'Liberado', 'validade' => 'Validade', 'editado' => 'Editado', 'senha' => 'Senha', 'sessoes' => 'Desconectado', 'excluido' => 'Excluído', 'config' => 'Configuração', 'erro' => '⚠ Erro'];
     $o = '<div class="tw"><table><tr><th>Quando</th><th>Usuário</th><th>O quê</th><th>Detalhe</th></tr>';
     foreach ($ev as $e) $o .= '<tr><td>' . data_br($e['quando'], true) . '</td><td>' . ($e['usuario_id'] ? '<a href="?p=usuario&id=' . (int)$e['usuario_id'] . '">' . h($e['nome'] ?? '#' . $e['usuario_id']) . '</a>' : '—') . '</td><td>' . h($nomes[$e['tipo']] ?? $e['tipo']) . '</td><td class="muted">' . h($e['detalhe']) . '</td></tr>';
     return $o . '</table></div>';

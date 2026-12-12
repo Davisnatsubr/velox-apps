@@ -16,6 +16,29 @@ class Bridge(private val a: MainActivity) {
 
     @JavascriptInterface fun setBars(bg: String, dark: Boolean) { a.runOnUiThread { a.setBars(bg, dark) } }
 
+    /** Telefone copiado: lê a área de transferência só quando ela mudou (o Android avisa "colou" a cada leitura). */
+    @JavascriptInterface fun clipPhone(force: Boolean): String {
+        val out = arrayOf("")
+        val latch = java.util.concurrent.CountDownLatch(1)
+        a.runOnUiThread {
+            try {
+                val cm = a.getSystemService(android.content.ClipboardManager::class.java)
+                val d = cm?.primaryClipDescription
+                val stamp = if (d != null && android.os.Build.VERSION.SDK_INT >= 26) d.timestamp else 0L
+                val sp = Store.p(a)
+                if (d != null && (force || stamp == 0L || stamp != sp.getLong("clipStamp", -1L))) {
+                    sp.edit().putLong("clipStamp", stamp).apply()
+                    val t = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(a)?.toString().orEmpty()
+                    // só devolve os dígitos de algo que parece telefone; o resto do texto copiado não sai daqui
+                    Regex("(?<![\\w+])(\\+?55[\\s.-]?)?(\\(?\\d{2}\\)?[\\s.-]?)?9?\\s?\\d{4}[\\s.-]?\\d{4}(?!\\w)").find(t.take(500))?.let { out[0] = it.value.filter(Char::isDigit) }
+                }
+            } catch (_: Exception) { }
+            latch.countDown()
+        }
+        latch.await(800, java.util.concurrent.TimeUnit.MILLISECONDS)
+        return out[0]
+    }
+
     @JavascriptInterface fun openUrl(url: String): String {
         a.runOnUiThread { a.openExternal(Uri.parse(url)) }
         return "ok"
