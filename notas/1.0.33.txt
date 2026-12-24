@@ -1,0 +1,3 @@
+Velox Play / Pulso Play 1.0.33
+- Conta de revisão (Google Play): com o login de revisão do painel, o app mostra só conteúdo livre de demonstração, sem logos de serviços de terceiros e sem jogos.
+Este app é apenas um reprodutor (player): não fornece nem vende conteúdo.

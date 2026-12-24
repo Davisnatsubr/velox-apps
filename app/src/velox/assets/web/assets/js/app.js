@@ -1,5 +1,5 @@
 /* WebPlayer — IPTV (Xtream) + P2P híbrido. Sem dependências de build. */
-import { Player, preloadEngines, IOS } from './player.js?v=0.5.1';
+import { Player, preloadEngines, IOS } from './player.js?v=0.5.2';
 import { I } from './icons.js?v=0.1.7';
 
 /* ============================== ESTADO ============================== */
@@ -140,7 +140,7 @@ async function items(type, catId) {
   }
   return arr;
 }
-const loadGames = (force) => S.cfg.games_on ? cached('games', () => api('games').then((r) => (r.need_client ? clientGames(r) : r.games || [])), force ? 1 : 60000) : Promise.resolve([]);
+const loadGames = (force) => S.cfg.games_on && !(S.user && S.user.review) ? cached('games', () => api('games').then((r) => (r.need_client ? clientGames(r) : r.games || [])), force ? 1 : 60000) : Promise.resolve([]);
 
 /* O servidor não alcança a fonte de placar (bloqueio do provedor): o próprio app/navegador busca
    o placar de cada liga, envia ao servidor e ele monta os jogos com os canais da lista. */
@@ -489,7 +489,7 @@ function viewDemoLive() {
 /* ============================== CHROME ============================== */
 function topbar(active) {
   const nav = [['live', 'Canais', I.tv], ['movies', 'Filmes', I.film], ['series', 'Séries', I.play]];
-  if (S.cfg.games_on) nav.push(['games', 'Eventos', I.ball]);
+  if (S.cfg.games_on && !(S.user && S.user.review)) nav.push(['games', 'Eventos', I.ball]);
   nav.push(['search', 'Buscar', I.search], ['reload', 'Recarregar', I.reload], ['settings', 'Configurações', I.gear]);
   return `<header class="topbar"><a class="brand f" href="#/home" aria-label="Início">${logoHTML()}</a>
     <nav class="nav">${nav.map(([k, t, ic]) => `<button class="f ${active === k ? 'on' : ''}" data-nav="${k}">${ic}<span>${t}</span></button>`).join('')}</nav>
@@ -674,7 +674,9 @@ async function viewHome() {
   const cm = S.cont.movie.map((x) => contCardHTML('movie', x)).join('');
   const cs = S.cont.series.map((x) => contCardHTML('series', x)).join('');
   S.favs.live.forEach((x) => itemCache.set('live:' + x.id, { stream_id: x.id, name: x.name, stream_icon: x.icon }));
-  rows.innerHTML = railHTML('Escolha seu streaming', I.playC, sc) + '<div id="games-row"></div>'
+  // conta de revisão (Google Play): sem logos de serviços de terceiros nem jogos — só o conteúdo livre de demonstração
+  const REV = !!(S.user && S.user.review);
+  rows.innerHTML = (REV ? '' : railHTML('Escolha seu streaming', I.playC, sc) + '<div id="games-row"></div>')
     + railHTML('Continue assistindo', I.clock, cm + cs) + railHTML('Canais favoritos', I.heart, S.favs.live.map(chanTileHTML).join('')) + '<div id="cat-rows"></div>';
   fillContArt(rows);
 

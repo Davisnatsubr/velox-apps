@@ -110,7 +110,7 @@ async function items(type, cat) { const l = await xc(T[type].list, cat ? { categ
 const adultQ = () => (S.prefs.adultBlock ? { adult: 1 } : {});
 const loadHome = () => cached('home' + (S.prefs.adultBlock ? 1 : 0), () => api('home', adultQ()));
 const loadNow = (force) => cached('now', () => api('now', { fav: S.favs.live.map((x) => x.id).join(','), ...adultQ() }), force ? 1 : 60000);
-const loadGames = () => (S.cfg.games_on ? cached('games', () => api('games').then((r) => (r.need_client ? clientGames(r) : r.games || [])), 30000) : Promise.resolve([]));
+const loadGames = () => (S.cfg.games_on && !(S.user && S.user.review) ? cached('games', () => api('games').then((r) => (r.need_client ? clientGames(r) : r.games || [])), 30000) : Promise.resolve([]));
 /* O servidor não alcança a fonte de placar (bloqueio do provedor): o próprio app/navegador busca
    o placar de cada liga, envia ao servidor e ele monta os jogos com os canais da lista. */
 const slimBoard = (j) => ({
